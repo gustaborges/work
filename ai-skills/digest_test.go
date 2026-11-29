@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"errors"
 	"io/fs"
 	"testing"
 	"testing/fstest"
@@ -40,8 +41,8 @@ func TestDigestFraming(t *testing.T) {
 
 func TestDigestUnsafeAndEmptyDirectories(t *testing.T) {
 	for _, name := range []string{"con", "dir/file.", "back\\slash", "colon:file", "bad\x01name"} {
-		if _, err := TreeDigest(fstest.MapFS{name: {Data: []byte("x")}}); err == nil {
-			t.Fatalf("accepted %q", name)
+		if _, err := TreeDigest(fstest.MapFS{name: {Data: []byte("x")}}); !errors.Is(err, ErrNonPortable) {
+			t.Fatalf("%q: want ErrNonPortable, got %v", name, err)
 		}
 	}
 	a := fstest.MapFS{"a": {Data: []byte("x")}}

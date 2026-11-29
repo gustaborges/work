@@ -7,6 +7,8 @@ type Descriptor struct {
 	PublicGrammar, LocalGrammar, PrivatePrefix string
 }
 
+// Contract describes the public, local and private semantic-convention
+// grammars used by validation.
 func Contract() Descriptor {
 	facts := append([]string{}, Facts...)
 	sort.Strings(facts)

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -13,7 +14,13 @@ import (
 	"unicode/utf8"
 )
 
+// Algorithm names the tree digest scheme recorded in installed skill markers.
 const Algorithm = "work-skill-tree-v1"
+
+// ErrNonPortable is wrapped by TreeDigest when a path cannot exist unchanged on
+// every supported OS (Windows-reserved names or characters, trailing dots or
+// spaces, control characters). Such a tree is well-formed but has no digest.
+var ErrNonPortable = errors.New("non-portable asset path")
 
 // TreeDigest hashes portable paths and content, excluding only the root marker.
 func TreeDigest(tree fs.FS) (string, error) {
@@ -31,7 +38,7 @@ func TreeDigest(tree fs.FS) (string, error) {
 			return nil
 		}
 		if !portablePath(p) {
-			return fmt.Errorf("unsafe asset path %q", p)
+			return fmt.Errorf("%w %q", ErrNonPortable, p)
 		}
 		info, err := d.Info()
 		if err != nil {

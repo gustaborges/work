@@ -24,6 +24,10 @@ func Names() []string {
 	}
 	return names
 }
+
+// Tree returns the embedded tree of the named skill after checking that every
+// file is UTF-8 text and that no nested go.mod exists. It errors for unknown
+// names or invalid assets.
 func Tree(name string) (fs.FS, error) {
 	if !slices.Contains(Names(), name) {
 		return nil, fmt.Errorf("unknown skill %q", name)
@@ -52,6 +56,8 @@ func Tree(name string) (fs.FS, error) {
 	})
 	return tree, err
 }
+
+// Digest returns the TreeDigest of the named embedded skill.
 func Digest(name string) (string, error) {
 	tree, err := Tree(name)
 	if err != nil {

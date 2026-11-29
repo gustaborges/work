@@ -77,7 +77,7 @@ func inspectOnce(d Destination, embedded string) Observation {
 	r := Result{Vendor: d.Vendor, Skill: d.Skill, Path: d.Path, Embedded: embedded, State: "absent"}
 	fail := func(state, token string) Observation { r.State = state; r.Error = token; return Observation{Result: r} }
 	if err := safePath(d); err != nil {
-		if errors.Is(err, errUnsafe) {
+		if errors.Is(err, ErrUnsafeTarget) {
 			return fail("conflict", "skill-target-conflict")
 		}
 		return fail("unreadable", "skill-io-failed")
@@ -103,10 +103,16 @@ func inspectOnce(d Destination, embedded string) Observation {
 		return fail("unreadable", "skill-io-failed")
 	}
 	actual, err := skills.TreeDigest(os.DirFS(d.Path))
-	if err != nil {
+	portable := err == nil
+	if err != nil && !errors.Is(err, skills.ErrNonPortable) {
 		return fail("unreadable", "skill-io-failed")
 	}
-	r.Actual = &actual
+	if portable {
+		// A user-added non-portable name is ordinary content without a digest:
+		// it can never match a recorded digest, so it is modified or foreign
+		// and --force may replace it.
+		r.Actual = &actual
+	}
 	m, err := readMarker(d)
 	if err != nil && !os.IsNotExist(err) {
 		if strings.Contains(err.Error(), "unsafe") {
@@ -118,7 +124,7 @@ func inspectOnce(d Destination, embedded string) Observation {
 	if m != nil {
 		r.Recorded = &m.Digest
 		r.State = "modified"
-		if actual == m.Digest {
+		if portable && actual == m.Digest {
 			r.State = "outdated"
 			if actual == embedded {
 				r.State = "current"
@@ -146,6 +152,10 @@ func Observe(d Destination, embedded string) Observation {
 	}
 	return Observation{Result: Result{Vendor: d.Vendor, Skill: d.Skill, Path: d.Path, Embedded: embedded, State: "recovery_required", Error: "skill-recovery-required"}}
 }
+
+// Inspect reports the state of the skill copy at d relative to the embedded
+// digest, without creating or changing anything. Failures are reported in
+// Result.Error rather than returned.
 func Inspect(d Destination, embedded string) Result { return Observe(d, embedded).Result }
 
 func identities(d Destination) []identity {
@@ -196,13 +206,13 @@ func safeParents(d Destination, before Observation) error {
 			if now.Path == old.Path {
 				found = true
 				if !os.SameFile(old.Info, now.Info) {
-					return errUnsafe
+					return ErrUnsafeTarget
 				}
 				break
 			}
 		}
 		if !found {
-			return errUnsafe
+			return ErrUnsafeTarget
 		}
 	}
 	return nil

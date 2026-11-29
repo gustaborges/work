@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -46,7 +47,14 @@ func newSkillsCmd() *cobra.Command {
 			o.Vendor = vendors[0]
 			ds, err := skillinstall.Resolve(o)
 			if err != nil {
-				return diag.Wrap(diag.Usage, err, "choose --scope=local or --scope=user and exactly one --vendor=claude or --vendor=codex")
+				switch {
+				case errors.Is(err, skillinstall.ErrSelection):
+					return diag.Wrap(diag.Usage, err, "choose --scope=local or --scope=user and exactly one --vendor=claude or --vendor=codex")
+				case errors.Is(err, skillinstall.ErrUnsafeTarget):
+					return diag.Wrap(diag.SkillTargetConflict, err, "the selected skills directory or one of its parents is not a usable directory; fix it and retry")
+				default:
+					return diag.Wrap(diag.SkillIOFailed, err, "could not read the selected skills directory; check permissions and retry")
+				}
 			}
 			if operation == "status" {
 				rows := make([]skillinstall.Result, 0, len(ds))

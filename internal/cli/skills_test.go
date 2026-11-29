@@ -28,7 +28,11 @@ func TestSkillsScopeAndPurity(t *testing.T) {
 	for _, vendor := range []string{"claude", "codex"} {
 		for _, scope := range []string{"local", "user"} {
 			t.Run(vendor+"/"+scope, func(t *testing.T) {
-				root := t.TempDir()
+				// Rows carry canonical paths (macOS /var -> /private/var, Windows 8.3 names).
+				root, err := filepath.EvalSymlinks(t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
 				t.Chdir(root)
 				userHome := filepath.Join(root, "user")
 				t.Setenv("HOME", userHome)
@@ -167,6 +171,30 @@ func TestSkillsConfirmationListsCompleteCollection(t *testing.T) {
 		}
 		if strings.Contains(preview, "Local edits will be lost") != force {
 			t.Fatal(preview)
+		}
+	}
+}
+
+func TestSkillsAnchorErrorsAreNotUsage(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	t.Setenv("HOME", root)
+	t.Setenv("USERPROFILE", root)
+	file := filepath.Join(root, ".agents")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ vendor, claudeDir string }{{"codex", ""}, {"claude", file}} {
+		t.Setenv("CLAUDE_CONFIG_DIR", tc.claudeDir)
+		for _, op := range []string{"status", "install"} {
+			args := []string{op, "--scope=user", "--vendor=" + tc.vendor}
+			if op == "install" {
+				args = append(args, "--yes")
+			}
+			_, err := runSkills(t, args...)
+			if got := diag.ExitCode(err); got != diag.SkillTargetConflict.Code {
+				t.Fatalf("%v: exit %d, want %d: %v", args, got, diag.SkillTargetConflict.Code, err)
+			}
 		}
 	}
 }

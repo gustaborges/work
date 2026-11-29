@@ -7,11 +7,18 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 
 	skills "github.com/gustaborges/work/ai-skills"
 )
 
-// Resolve performs selection and path validation without creating directories.
+// Resolve validates the scope/vendor selection and returns one destination per
+// bundled skill, without creating directories. The existing part of the anchor
+// path is canonicalized once; nothing below it is created or followed.
+//
+// Errors wrap ErrSelection for an invalid scope or vendor and ErrUnsafeTarget
+// when the anchor or its ancestry has the wrong type or targets overlap. Any
+// other error is an I/O failure.
 func Resolve(o Options) ([]Destination, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -22,14 +29,10 @@ func Resolve(o Options) ([]Destination, error) {
 
 func resolveAt(o Options, cwd string) ([]Destination, error) {
 	if o.Scope != "local" && o.Scope != "user" {
-		return nil, fmt.Errorf("--scope must be local or user")
+		return nil, fmt.Errorf("%w: --scope must be local or user", ErrSelection)
 	}
 	if o.Vendor != "claude" && o.Vendor != "codex" {
-		return nil, fmt.Errorf("--vendor must select exactly one of claude or codex")
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: --vendor must select exactly one of claude or codex", ErrSelection)
 	}
 	anchor := cwd
 	suffix := filepath.Join(".claude", "skills")
@@ -44,6 +47,10 @@ func resolveAt(o Options, cwd string) ([]Destination, error) {
 	} else if o.Vendor == "claude" {
 		anchor = os.Getenv("CLAUDE_CONFIG_DIR")
 		if anchor == "" {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return nil, err
+			}
 			anchor = filepath.Join(home, ".claude")
 		}
 		if !filepath.IsAbs(anchor) {
@@ -51,10 +58,14 @@ func resolveAt(o Options, cwd string) ([]Destination, error) {
 		}
 		suffix = "skills"
 	} else {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, err
+		}
 		anchor = filepath.Join(home, ".agents", "skills")
 		suffix = ""
 	}
-	anchor, err = canonicalPrefix(anchor)
+	anchor, err := canonicalPrefix(anchor)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +83,7 @@ func resolveAt(o Options, cwd string) ([]Destination, error) {
 		for _, b := range ds[i+1:] {
 			x, y := strings.ToLower(a.Path), strings.ToLower(b.Path)
 			if x == y && a.Path != b.Path || strings.HasPrefix(x, y+string(filepath.Separator)) || strings.HasPrefix(y, x+string(filepath.Separator)) {
-				return nil, fmt.Errorf("overlapping or ambiguous skill targets")
+				return nil, fmt.Errorf("%w: overlapping or ambiguous skill targets", ErrUnsafeTarget)
 			}
 		}
 	}
@@ -89,6 +100,11 @@ func canonicalPrefix(p string) (string, error) {
 		_, err = os.Lstat(prefix)
 		if err == nil {
 			break
+		}
+		if errors.Is(err, syscall.ENOTDIR) {
+			// An ancestor is a file; Windows reports this as not-exist and is
+			// caught by the directory check below instead.
+			return "", fmt.Errorf("%w: anchor ancestor is not a directory", ErrUnsafeTarget)
 		}
 		if !os.IsNotExist(err) {
 			return "", err
@@ -109,7 +125,7 @@ func canonicalPrefix(p string) (string, error) {
 		return "", err
 	}
 	if !info.IsDir() {
-		return "", fmt.Errorf("anchor is not a directory")
+		return "", fmt.Errorf("%w: anchor is not a directory", ErrUnsafeTarget)
 	}
 	for i := len(tail) - 1; i >= 0; i-- {
 		prefix = filepath.Join(prefix, tail[i])
@@ -117,12 +133,18 @@ func canonicalPrefix(p string) (string, error) {
 	return prefix, nil
 }
 
-var errUnsafe = errors.New("unsafe skill target")
+var (
+	// ErrSelection marks an invalid --scope or --vendor selection.
+	ErrSelection = errors.New("invalid skill selection")
+	// ErrUnsafeTarget marks a destination whose path, ancestry or node type
+	// must not be written or followed.
+	ErrUnsafeTarget = errors.New("unsafe skill target")
+)
 
 func safePath(d Destination) error {
 	rel, err := filepath.Rel(d.Anchor, d.Path)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return errUnsafe
+		return ErrUnsafeTarget
 	}
 	// The selected anchor may have been canonicalized once, but substitutions
 	// after selection must never be followed, including above a missing anchor.
@@ -137,7 +159,7 @@ func safePath(d Destination) error {
 			return e
 		}
 		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-			return errUnsafe
+			return ErrUnsafeTarget
 		}
 	}
 	return nil

@@ -39,7 +39,11 @@ func testTargets(t *testing.T, root string) ([]Destination, error) {
 }
 
 func TestClaudeUserOverrideAndLocalAnchor(t *testing.T) {
-	root := t.TempDir()
+	// Resolution returns canonical paths (macOS /var -> /private/var, Windows 8.3 names).
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("CLAUDE_CONFIG_DIR", "custom-claude")
 	user, err := resolveAt(Options{Scope: "user", Vendor: "claude"}, root)
 	if err != nil {
@@ -60,5 +64,15 @@ func TestClaudeUserOverrideAndLocalAnchor(t *testing.T) {
 	entries, err := os.ReadDir(root)
 	if err != nil || len(entries) != 0 {
 		t.Fatal("resolution wrote files", entries, err)
+	}
+}
+
+func TestLocalScopeDoesNotNeedHome(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+	for _, vendor := range []string{"claude", "codex"} {
+		if _, err := resolveAt(Options{Scope: "local", Vendor: vendor}, t.TempDir()); err != nil {
+			t.Fatal(vendor, err)
+		}
 	}
 }

@@ -27,10 +27,16 @@ func ContractBytes() []byte {
 	}
 	return b
 }
+
+// ContractPin returns the sha256 pin of ContractBytes, newline-terminated, in
+// the format stored in the committed lock file.
 func ContractPin() string {
 	h := sha256.Sum256(ContractBytes())
 	return "sha256:" + hex.EncodeToString(h[:]) + "\n"
 }
+
+// Generated renders the descriptor reference pages keyed by file name. It
+// panics only if a descriptor cannot be marshalled.
 func Generated() map[string][]byte {
 	out := map[string][]byte{}
 	for name, v := range map[string]any{"catalog-schema": marketplace.Contract(), "manifest-schema": plugin.Contract(), "role-matrix": struct {

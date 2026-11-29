@@ -28,9 +28,26 @@ func (e Engine) checkpoint(point string) error {
 	}
 	return nil
 }
+
+// Install installs the bundled skill trees at ds using the default Engine.
+// See Engine.Install for locking, side effects and error tokens.
 func Install(ctx context.Context, ds []Destination, force bool) []Outcome {
 	return (Engine{}).Install(ctx, ds, force)
 }
+
+// Install installs the bundled skill trees at ds and returns one Outcome per
+// destination, in input order. It never returns an error; failures are tokens
+// in Outcome.Error (skill-target-conflict, skill-install-busy,
+// skill-recovery-required, skill-cleanup-pending, skill-io-failed, cancelled).
+//
+// Side effects: it creates missing parent directories, takes a sibling
+// .work-skill-NAME.lock for every destination in sorted path order (held until
+// return, bounded by ctx and lockfile.DefaultTimeout), and recovers pending
+// transaction records first. Every locked target is revalidated before any
+// payload is staged. Each target then commits independently through a
+// stage/backup/rename transaction; processing stops at the first failure, so
+// earlier commits are kept and later destinations report not-attempted.
+// Without force, modified or foreign content is never replaced.
 func (e Engine) Install(ctx context.Context, ds []Destination, force bool) []Outcome {
 	plans, out, ok := planAll(ds, force)
 	if !ok {
@@ -51,7 +68,14 @@ func (e Engine) Install(ctx context.Context, ds []Destination, force bool) []Out
 			releases[i]()
 		}
 	}()
-	fail := func(idx int, token string) []Outcome { out[idx].Action = "failed"; out[idx].Error = token; return out }
+	fail := func(idx int, token string) []Outcome {
+		out[idx].Action = "failed"
+		out[idx].Error = token
+		if token == "skill-recovery-required" {
+			out[idx].Commit = "recovery-required"
+		}
+		return out
+	}
 	for _, key := range keys {
 		d := unique[key]
 		idx := 0
@@ -317,7 +341,7 @@ func (e Engine) apply(ctx context.Context, p Plan) (out Outcome) {
 	return out
 }
 
-// Error returns only a safe operational summary; causes are not user content.
+// String returns only a safe operational summary; causes are not user content.
 func (o Outcome) String() string {
 	return fmt.Sprintf("%s vendor=%s skill=%s path=%q commit=%s", o.Action, o.Destination.Vendor, o.Destination.Skill, o.Destination.Path, o.Commit)
 }

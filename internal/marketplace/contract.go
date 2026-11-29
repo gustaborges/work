@@ -10,6 +10,8 @@ type Descriptor struct {
 	Schema                   int
 }
 
+// Contract returns sorted copies of the catalog and listing keys accepted by
+// the marketplace parser; callers cannot alter validation.
 func Contract() Descriptor {
 	a := append([]string{}, catalogKeys...)
 	b := append([]string{}, listingKeys...)

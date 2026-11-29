@@ -97,3 +97,25 @@ func TestLaterFailureRetainsEarlierCommit(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestUnrecoverableRecordReportsRecoveryRequiredCommit(t *testing.T) {
+	ds, _ := testTargets(t, t.TempDir())
+	ds = ds[:1]
+	e := Engine{Checkpoint: func(p string) error {
+		if p == "committed" {
+			return errInterrupted
+		}
+		return nil
+	}}
+	if out := e.Install(context.Background(), ds, false); out[0].Commit != "cleanup-pending" {
+		t.Fatal(out)
+	}
+	// Editing the live tree leaves committed-record evidence that recovery must refuse.
+	if err := os.WriteFile(filepath.Join(ds[0].Path, "notes.md"), []byte("edit"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := Install(context.Background(), ds, true)
+	if out[0].Action != "failed" || out[0].Commit != "recovery-required" || out[0].Error != "skill-recovery-required" {
+		t.Fatal(out)
+	}
+}

@@ -9,6 +9,7 @@ type Descriptor struct {
 	Devices  []string
 }
 
+// Contract describes the plugin identity grammar; returned slices are copies.
 func Contract() Descriptor {
 	devices := []string{}
 	for k := range windowsDevice {
