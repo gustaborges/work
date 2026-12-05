@@ -53,6 +53,17 @@ func TestNonPortableNamesAreReplaceable(t *testing.T) {
 			if err = os.WriteFile(extra, []byte("x"), 0o644); err != nil {
 				t.Skip("cannot create", name, err)
 			}
+			entries, err := os.ReadDir(ds[0].Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, entry := range entries {
+				found = found || entry.Name() == name
+			}
+			if !found {
+				t.Skip("filesystem normalized name", name)
+			}
 			digest, _ := skills.Digest(ds[0].Skill)
 			if r := Inspect(ds[0], digest); r.State != "modified" || r.Error != "" || r.Actual != nil {
 				t.Fatalf("%+v", r)

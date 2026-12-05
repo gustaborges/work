@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"syscall"
@@ -101,7 +102,7 @@ func canonicalPrefix(p string) (string, error) {
 		if err == nil {
 			break
 		}
-		if errors.Is(err, syscall.ENOTDIR) {
+		if runtime.GOOS != "windows" && errors.Is(err, syscall.ENOTDIR) {
 			// An ancestor is a file; Windows reports this as not-exist and is
 			// caught by the directory check below instead.
 			return "", fmt.Errorf("%w: anchor ancestor is not a directory", ErrUnsafeTarget)
