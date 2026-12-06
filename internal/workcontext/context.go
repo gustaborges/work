@@ -87,5 +87,7 @@ func unreadable(err error) error {
 	return diag.Wrap(diag.SnapshotUnreadable, err, "cannot read a valid canonical Work snapshot").WithHint("Check the Work's work-state.json; status never repairs saved state.")
 }
 func notFound() error {
-	return diag.New(diag.TargetNotFound, "No Work found for the current directory.").WithHint("Run this command from inside a Work directory or its worktree.")
+	const summary = "No Work found for the current directory."
+	const guidance = "Run this command from inside a Work directory or its worktree."
+	return diag.New(diag.TargetNotFound, summary+" "+guidance).WithSummary(summary).WithHint(guidance)
 }

@@ -3,10 +3,11 @@
 package integration
 
 import (
-	"github.com/creack/pty"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/creack/pty"
 )
 
 func TestRepositoryInteractiveNavigationAndSave(t *testing.T) {
@@ -80,8 +81,12 @@ func TestRepositoryReorderTerminalSequences(t *testing.T) {
 			repositoryScreen(c, "Repository discovery")
 			c.send("\x1b[C\r")
 			repositoryScreen(c, "↑ ↓ reorder")
+			repositoryScreen(c, "1. admin-suite@a/clone")
+			repositoryScreen(c, "2. admin-suite@b/clone")
 			c.send(keys.down + keys.up + keys.down + "\r")
 			repositoryScreen(c, "Apply this search order?")
+			repositoryScreen(c, "1. admin-suite@b/clone")
+			repositoryScreen(c, "2. admin-suite@a/clone")
 			c.send("\x1b[B\r")
 			repositoryScreen(c, "Search order saved")
 			c.send("\x1b")
@@ -94,5 +99,53 @@ func TestRepositoryReorderTerminalSequences(t *testing.T) {
 				t.Fatal("reordering did not persist: " + out)
 			}
 		})
+	}
+}
+
+func TestRepositoryInteractivePreservesHiddenAndRejectsDisabledSelection(t *testing.T) {
+	bin := buildWorkBin(t)
+	env, dir, _ := ptyEnv(t)
+	for _, alias := range []string{"a", "b", "hidden"} {
+		installPluginFixtureIn(t, env, alias, "admin-suite")
+	}
+	hubRun(t, bin, env, dir, "plugin", "disable", "admin-suite@hidden")
+	hubRun(t, bin, env, dir, "repository", "policy", "replace", "admin-suite@a/clone", "admin-suite@hidden/clone")
+	before := hubRun(t, bin, env, dir, "repository", "policy", "list", "--json")
+
+	c := newConsoleIn(t, dir, bin, env, "repository")
+	repositoryScreen(c, "Repository discovery")
+	c.send("\x1b[C\r")
+	repositoryScreen(c, "↑ ↓ reorder")
+	c.send("\r")
+	repositoryScreen(c, "Apply this search order?")
+	c.send("\x1b[B\r")
+	repositoryScreen(c, "Search order saved")
+	if after := hubRun(t, bin, env, dir, "repository", "policy", "list", "--json"); after != before {
+		t.Fatalf("applying an unchanged visible order changed the policy:\nbefore: %s\nafter: %s", before, after)
+	}
+
+	c.send("\ra")
+	repositoryScreen(c, "Add to search order")
+	repositoryScreen(c, "admin-suite@b/clone · Team clone")
+	c.send("\r\r")
+	repositoryScreen(c, "Apply this search order?")
+	repositoryScreen(c, "2. admin-suite@b/clone")
+	hubRun(t, bin, env, dir, "plugin", "disable", "admin-suite@b")
+	c.send("\x1b[B\r")
+	repositoryScreen(c, "locator availability changed; reopen the order editor")
+	if after := hubRun(t, bin, env, dir, "repository", "policy", "list", "--json"); after != before {
+		t.Fatalf("applying a stale review changed the policy:\nbefore: %s\nafter: %s", before, after)
+	}
+	repositoryScreen(c, "Locators are tried")
+	c.send("\r")
+	repositoryScreen(c, "↑ ↓ reorder")
+	if screen := c.screen(); strings.Contains(screen, "admin-suite@b/clone") || !strings.Contains(screen, "1. Team clone") {
+		t.Fatalf("reopened editor did not use the refreshed policy: %s", screen)
+	}
+	c.send("\x1b")
+	repositoryScreen(c, "Locators are tried")
+	c.send("\x1b")
+	if code := c.wait(); code != 0 {
+		t.Fatal(code, c.screen())
 	}
 }

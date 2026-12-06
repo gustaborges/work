@@ -17,7 +17,11 @@ import (
 // RepositorySpec keeps persistence and domain validation outside the terminal model.
 type RepositorySpec struct {
 	Load  func(context.Context) (RepositoryData, error)
-	Apply func(context.Context, string, []string, []string) error
+	Apply func(context.Context, RepositoryEdit) error
+}
+type RepositoryEdit struct {
+	Kind                              string
+	Values, Reviewed, ReviewedVisible []string
 }
 type RepositoryLocator struct{ Ref, Name, Description, Source string }
 type RepositoryData struct {
@@ -45,6 +49,7 @@ type repositoryModel struct {
 	tab             int
 	pages           []repositoryPage
 	draft, reviewed []string
+	reviewedVisible []string
 	notice, problem string
 	busy, cancelled bool
 	changed         bool
@@ -78,6 +83,29 @@ func (m *repositoryModel) locator(ref string) RepositoryLocator {
 	}
 	return RepositoryLocator{Ref: ref, Name: ref}
 }
+func (m *repositoryModel) locatorLabel(locator RepositoryLocator) string {
+	if m.hasLocatorNameCollision(locator) {
+		return locator.Ref + " · " + locator.Name
+	}
+	return locator.Name
+}
+func (m *repositoryModel) hasLocatorNameCollision(locator RepositoryLocator) bool {
+	for _, other := range m.data.Locators {
+		if other.Ref != locator.Ref && other.Name == locator.Name {
+			return true
+		}
+	}
+	return false
+}
+func (m *repositoryModel) addableLocators() []RepositoryLocator {
+	var out []RepositoryLocator
+	for _, locator := range m.data.Locators {
+		if !slices.Contains(m.draft, locator.Ref) {
+			out = append(out, locator)
+		}
+	}
+	return out
+}
 func (m *repositoryModel) visiblePolicy() []string {
 	out := []string{}
 	for _, ref := range m.data.Policy {
@@ -100,28 +128,26 @@ func (m *repositoryModel) rows() []string {
 		case 1:
 			out := []string{"Edit search order"}
 			for i, ref := range m.visiblePolicy() {
-				out = append(out, fmt.Sprintf("%d. %s", i+1, m.locator(ref).Name))
+				out = append(out, fmt.Sprintf("%d. %s", i+1, m.locatorLabel(m.locator(ref))))
 			}
 			return out
 		default:
 			out := []string{}
 			for _, l := range m.data.Locators {
-				out = append(out, l.Name)
+				out = append(out, m.locatorLabel(l))
 			}
 			return out
 		}
 	case "edit":
 		out := []string{}
 		for i, ref := range m.draft {
-			out = append(out, fmt.Sprintf("%d. %s", i+1, m.locator(ref).Name))
+			out = append(out, fmt.Sprintf("%d. %s", i+1, m.locatorLabel(m.locator(ref))))
 		}
 		return out
 	case "add":
 		out := []string{}
-		for _, l := range m.data.Locators {
-			if !slices.Contains(m.draft, l.Ref) {
-				out = append(out, l.Name)
-			}
+		for _, l := range m.addableLocators() {
+			out = append(out, m.locatorLabel(l))
 		}
 		return out
 	case "remove":
@@ -131,12 +157,13 @@ func (m *repositoryModel) rows() []string {
 	}
 	return nil
 }
-func (m *repositoryModel) apply(kind string, values, reviewed []string, notice string) tea.Cmd {
+func (m *repositoryModel) apply(edit RepositoryEdit, notice string) tea.Cmd {
 	m.busy = true
-	values = slices.Clone(values)
-	reviewed = append([]string{}, reviewed...)
+	edit.Values = slices.Clone(edit.Values)
+	edit.Reviewed = append([]string{}, m.reviewed...)
+	edit.ReviewedVisible = slices.Clone(edit.ReviewedVisible)
 	return func() tea.Msg {
-		if err := m.spec.Apply(m.ctx, kind, values, reviewed); err != nil {
+		if err := m.spec.Apply(m.ctx, edit); err != nil {
 			if m.spec.Load != nil {
 				d, loadErr := m.spec.Load(m.ctx)
 				if loadErr == nil {
@@ -168,6 +195,9 @@ func (m *repositoryModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.changed = true
 			m.pages = m.pages[:1]
 			m.notice = v.notice
+		} else if m.page().kind == "review" && diag.Token(v.err) == diag.AdministrationConflict.Token {
+			m.pages = m.pages[:1]
+			m.notice = ""
 		}
 		if v.err != nil {
 			m.problem = v.err.Error()
@@ -200,7 +230,7 @@ func (m *repositoryModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if p.kind == "form" {
 			switch key {
 			case "enter":
-				return m, m.apply("root-add", []string{p.input}, m.reviewed, "Search root added · "+p.input)
+				return m, m.apply(RepositoryEdit{Kind: "root-add", Values: []string{p.input}}, "Search root added · "+p.input)
 			case "ctrl+u":
 				p.input = ""
 			case "backspace":
@@ -240,8 +270,14 @@ func (m *repositoryModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			p.bodyOffset = max(0, p.bodyOffset-1)
 		case "up":
 			p.cursor = max(0, p.cursor-1)
+			if p.kind == "add" || p.kind == "edit" {
+				p.bodyOffset = 0
+			}
 		case "down":
 			p.cursor = min(max(0, len(rows)-1), p.cursor+1)
+			if p.kind == "add" || p.kind == "edit" {
+				p.bodyOffset = 0
+			}
 		case "alt+up", "alt+down", "ctrl+up", "ctrl+down":
 			if p.kind == "edit" {
 				j := p.cursor - 1
@@ -264,6 +300,7 @@ func (m *repositoryModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if p.kind == "edit" && len(m.draft) > 0 {
 				m.draft = slices.Delete(m.draft, p.cursor, p.cursor+1)
 				p.cursor = min(p.cursor, max(0, len(m.draft)-1))
+				p.bodyOffset = 0
 			} else if p.kind == "root" && m.tab == 0 && p.cursor > 0 {
 				m.reviewed = slices.Clone(m.data.Roots)
 				m.push("remove", m.data.Roots[p.cursor-1])
@@ -281,7 +318,8 @@ func (m *repositoryModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					}
 				case 1:
 					if p.cursor == 0 {
-						m.draft = m.visiblePolicy()
+						m.reviewedVisible = m.visiblePolicy()
+						m.draft = slices.Clone(m.reviewedVisible)
 						m.reviewed = slices.Clone(m.data.Policy)
 						m.push("edit", "")
 					} else {
@@ -295,28 +333,25 @@ func (m *repositoryModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "edit":
 				m.push("review", "")
 			case "add":
-				available := []string{}
-				for _, l := range m.data.Locators {
-					if !slices.Contains(m.draft, l.Ref) {
-						available = append(available, l.Ref)
-					}
-				}
+				available := m.addableLocators()
 				if len(available) > 0 {
-					m.draft = append(m.draft, available[p.cursor])
+					m.draft = append(m.draft, available[p.cursor].Ref)
 					m.back()
 					m.page().cursor = len(m.draft) - 1
+					m.page().bodyOffset = 0
 				}
 			case "remove":
 				if p.cursor == 0 {
 					m.back()
 				} else {
-					return m, m.apply("root-remove", []string{p.ref}, m.reviewed, "Search root removed · "+p.ref)
+					return m, m.apply(RepositoryEdit{Kind: "root-remove", Values: []string{p.ref}}, "Search root removed · "+p.ref)
 				}
 			case "review":
 				if p.cursor == 0 {
 					m.back()
 				} else {
-					return m, m.apply("policy-replace", m.draft, m.reviewed, "Search order saved")
+					edit := RepositoryEdit{Kind: "policy-replace", Values: m.draft, ReviewedVisible: m.reviewedVisible}
+					return m, m.apply(edit, "Search order saved")
 				}
 			}
 		}
@@ -347,9 +382,13 @@ func propertyLines(properties []CatalogProperty, width int) []string {
 }
 func (m *repositoryModel) View() tea.View {
 	p := m.page()
+	rows := m.rows()
+	p.cursor = min(p.cursor, max(0, len(rows)-1))
 	title := "Repository discovery"
 	content := []string{}
 	footer := "↑ ↓ move  Enter select  ← → sections  Esc exit"
+	var focusedLocator RepositoryLocator
+	var addable []RepositoryLocator
 	switch p.kind {
 	case "root":
 		if m.tab == 0 {
@@ -365,6 +404,9 @@ func (m *repositoryModel) View() tea.View {
 		footer = "Enter add  Esc back"
 	case "edit":
 		title = "Edit search order"
+		if len(m.draft) > 0 {
+			focusedLocator = m.locator(m.draft[p.cursor])
+		}
 		modifier := "Alt"
 		if runtime.GOOS == "darwin" {
 			modifier = "Option"
@@ -373,6 +415,10 @@ func (m *repositoryModel) View() tea.View {
 	case "add":
 		title = "Add to search order"
 		footer = "↑ ↓ move  Enter select  Esc back"
+		addable = m.addableLocators()
+		if len(addable) > 0 {
+			focusedLocator = addable[p.cursor]
+		}
 	case "remove":
 		title = "Remove this search root?"
 		content = []string{p.ref, "Repository searches will stop using this directory. Its files stay in place."}
@@ -380,7 +426,7 @@ func (m *repositoryModel) View() tea.View {
 	case "review":
 		title = "Apply this search order?"
 		for i, ref := range m.draft {
-			content = append(content, fmt.Sprintf("%d. %s", i+1, m.locator(ref).Name))
+			content = append(content, fmt.Sprintf("%d. %s", i+1, m.locatorLabel(m.locator(ref))))
 		}
 		if len(content) == 0 {
 			content = []string{"No locators will be tried."}
@@ -403,6 +449,13 @@ func (m *repositoryModel) View() tea.View {
 		content = append(content, propertyLines([]CatalogProperty{{"Locator", l.Ref}, {"Plugin", plugin}, {"Marketplace", marketplace}, {"Source", source}, {"Search order", position}}, m.w)...)
 		content = append(content, "", "To disable this locator, disable its plugin.")
 		footer = "PgUp/PgDn scroll  Esc back"
+	}
+	if focusedLocator.Ref != "" &&
+		DisplayWidth(focusedLocator.Ref) > m.w-MarkerSlot-DisplayWidth(fmt.Sprintf("%d. ", p.cursor+1)) &&
+		m.hasLocatorNameCollision(focusedLocator) {
+		// Keep the full identity readable when a one-line row truncates it.
+		content = append(content, focusedLocator.Ref)
+		footer += "  PgUp/PgDn scroll"
 	}
 	lines := []string{m.th.Primary.Render(title)}
 	if p.kind != "form" {
@@ -432,8 +485,6 @@ func (m *repositoryModel) View() tea.View {
 	for _, c := range content {
 		body = append(body, strings.Split(ansi.Wrap(c, m.w, ""), "\n")...)
 	}
-	rows := m.rows()
-	p.cursor = min(p.cursor, max(0, len(rows)-1))
 	if len(rows) > 0 {
 		bodyLimit := max(0, budget-3)
 		if len(body) > bodyLimit {
@@ -464,16 +515,7 @@ func (m *repositoryModel) View() tea.View {
 				if p.kind == "root" {
 					ref = m.data.Locators[i].Ref
 				} else {
-					n := 0
-					for _, l := range m.data.Locators {
-						if !slices.Contains(m.draft, l.Ref) {
-							if n == i {
-								ref = l.Ref
-								break
-							}
-							n++
-						}
-					}
+					ref = addable[i].Ref
 				}
 				body = append(body, m.th.Muted.Render("  "+TruncTail(m.locator(ref).Description, max(0, m.w-2))))
 			}

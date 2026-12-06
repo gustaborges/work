@@ -80,12 +80,32 @@ func TestRepositoryDetailsAndViewport(t *testing.T) {
 		})
 	}
 }
+
+func TestRepositoryShowsLongCollidingLocatorReferences(t *testing.T) {
+	m := repositoryFixture()
+	m.w, m.h = 60, 18
+	longPlugin := strings.Repeat("a", 64)
+	m.data.Locators[0].Ref = longPlugin + "@left/clone"
+	m.data.Locators[1].Ref = longPlugin + "@right/clone"
+	m.data.Locators[0].Name, m.data.Locators[1].Name = "Team clone", "Team clone"
+	m.data.Policy = []string{m.data.Locators[0].Ref}
+	m.tab = 1
+	m.Update(press("enter"))
+	if view := m.View().Content; !strings.Contains(view, "@left/clone") {
+		t.Fatalf("editor obscured the focused reference: %s", view)
+	}
+	m.Update(press("a"))
+	if view := m.View().Content; !strings.Contains(view, "@right/clone") {
+		t.Fatalf("add picker obscured the focused reference: %s", view)
+	}
+}
+
 func TestRepositoryApplyFailureAndRefresh(t *testing.T) {
 	m := repositoryFixture()
 	m.Update(press("enter"))
 	m.page().input = "/new"
-	m.spec.Apply = func(_ context.Context, kind string, v, r []string) error {
-		if kind != "root-add" || v[0] != "/new" || r[0] != "/projects" {
+	m.spec.Apply = func(_ context.Context, edit RepositoryEdit) error {
+		if edit.Kind != "root-add" || edit.Values[0] != "/new" || edit.Reviewed[0] != "/projects" {
 			t.Fatal("incorrect mutation")
 		}
 		return errors.New("conflict: review again")
@@ -95,7 +115,7 @@ func TestRepositoryApplyFailureAndRefresh(t *testing.T) {
 	if m.page().kind != "form" || m.page().input != "/new" || m.problem == "" {
 		t.Fatal("failure lost form")
 	}
-	m.spec.Apply = func(context.Context, string, []string, []string) error { return nil }
+	m.spec.Apply = func(context.Context, RepositoryEdit) error { return nil }
 	m.spec.Load = func(context.Context) (RepositoryData, error) {
 		return RepositoryData{Roots: []string{"/projects", "/new"}}, nil
 	}

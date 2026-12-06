@@ -99,23 +99,12 @@ directory paths are supported, without an active-only restriction. No Work gives
 An invalid enclosing snapshot retains `snapshot-unreadable` (exit 25). Both
 failures leave state untouched and never initialize the terminal interface.
 
-Opens a `present.Wizard` hub:
-
-1. A read-only line showing the current choice (or "not set").
-2. A `present.SelectStep` offering every enabled convention (current choice,
-   if any, pre-marked) plus the option to leave it unchanged.
-3. On acceptance of a different choice, persists it exactly as `set` does,
-   then prints, as the receipt, the equivalent direct command:
-
-```text
-work: convention set to gitflow
-work: (equivalent: `work convention set gitflow`)
-```
-
-4. Leaving it unchanged (or cancelling) persists nothing and reports a single
-   concise cancellation result exactly like every other F2.5 journey
-   (`cancelled`, exit 20) if explicitly cancelled, or exit 0 with no receipt
-   if the user re-confirms the existing choice unchanged.
+The [Convention Administration contract](../../008-sustainable-operation/contracts/cli-work-convention.md)
+defines the picker and review behavior. The picker marks the current choice and
+opens details for the selected convention. Confirming **Use convention** saves
+the choice, restores the terminal, and prints the themed success mark followed
+by `Changes saved successfully.` exactly once. Esc at the picker exits normally
+without a receipt. Ctrl+C returns `cancelled` (exit 20).
 
 ### Non-interactive
 
@@ -138,5 +127,5 @@ error: usage: run `work convention show` or `work convention set <convention>`; 
 | set, unknown | `work convention set nope` | exit 38, nothing persisted |
 | set, ok | `work convention set gitflow` (enabled) | exit 0; `show` from any clone now reports it |
 | outside a repo | any subcommand run from a non-git directory | exit 2, no hub, no crash |
-| hub, interactive | `work convention` (PTY, inside a valid Work checkout with 2+ conventions) | shows current choice; change persists; equivalent command receipt shown |
+| hub, interactive | `work convention` (PTY, inside a valid Work checkout with 2+ conventions) | picker marks current choice, **Use convention** saves the reviewed replacement, and one `Changes saved successfully.` acknowledgement follows terminal restoration |
 | hub, non-interactive | `work convention` (no TTY) | exit 2, no selector opened |

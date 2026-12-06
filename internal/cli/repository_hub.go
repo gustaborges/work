@@ -38,16 +38,16 @@ func runRepositoryHub(cmd *cobra.Command) error {
 			}
 			return data, nil
 		},
-		Apply: func(ctx context.Context, kind string, values, reviewed []string) error {
+		Apply: func(ctx context.Context, edit present.RepositoryEdit) error {
 			if err := mutationPreflight(cmd, home); err != nil {
 				return err
 			}
-			if kind == "root-add" {
+			if edit.Kind == "root-add" {
 				_, snapshot, err := readAdministration(ctx)
 				if err != nil {
 					return err
 				}
-				path, err := repoconfig.ValidateRoot(snapshot.Config, values[0])
+				path, err := repoconfig.ValidateRoot(snapshot.Config, edit.Values[0])
 				if err != nil {
 					return err
 				}
@@ -55,7 +55,9 @@ func runRepositoryHub(cmd *cobra.Command) error {
 					return fmt.Errorf("that directory is already a search root")
 				}
 			}
-			_, err := applyRepositoryEdit(ctx, home, repositoryEdit{Kind: kind, Values: values, Reviewed: reviewed})
+			_, err := applyRepositoryEdit(ctx, home, repositoryEdit{
+				Kind: edit.Kind, Values: edit.Values, Reviewed: edit.Reviewed, ReviewedVisible: edit.ReviewedVisible,
+			})
 			return err
 		},
 	}
