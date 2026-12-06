@@ -58,8 +58,8 @@ func TestStartSelectorCollapsesToReceipt(t *testing.T) {
 			if !collapsed.MatchString(screen) {
 				t.Errorf("selector did not collapse to <receipt><blank>Create Work:\n%s", screen)
 			}
-			// The list chrome — focus marker, unfocused rows, help line — is gone.
-			for _, gone := range []string{"❯ ", "enter select", "feature-b", "release-1", "hotfix"} {
+			// The list rows and hints are gone; the confirmation now has its own shared focus marker.
+			for _, gone := range []string{"enter select", "feature-b", "release-1", "hotfix"} {
 				if strings.Contains(screen, gone) {
 					t.Errorf("selector debris %q survived the collapse:\n%s", gone, screen)
 				}

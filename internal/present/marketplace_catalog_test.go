@@ -399,7 +399,7 @@ func TestManagerLongUnicodeNamesKeepFocusAndActionsReachable(t *testing.T) {
 	catalogPress(m, "enter")
 	catalogPress(m, "down")
 	catalogPress(m, "down")
-	if !strings.Contains(m.View().Content, "› Remove") {
+	if !strings.Contains(m.View().Content, "❯ Remove") {
 		t.Fatal("focused action hidden", m.View().Content)
 	}
 	m.scroll = 1 << 20
@@ -427,7 +427,7 @@ func TestManagerDestructiveActionIsRecognizableWithoutColor(t *testing.T) {
 	m.screen = catalogReview
 	m.control = 1
 	m.cap.ColorEnabled = false
-	if !strings.Contains(m.View().Content, "› Remove") {
+	if !strings.Contains(m.View().Content, "❯ Remove") {
 		t.Fatal(m.View().Content)
 	}
 }

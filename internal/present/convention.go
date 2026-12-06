@@ -116,11 +116,13 @@ func (m *conventionModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	return m, nil
 }
-func (m *conventionModel) row(text string, focused bool) string {
-	if focused {
-		return m.th.Primary.Render("❯ " + TruncTail(text, m.w-2))
-	}
-	return "  " + TruncTail(text, m.w-2)
+func (m *conventionModel) row(text string, focused bool) string { return m.focusRow(text, focused) }
+
+func (m *conventionModel) entry(o ConventionOption, state string, focused bool) string {
+	available := max(1, m.w-2-4-7)
+	nameWidth := min(24, max(10, available/2))
+	pluginWidth := max(1, available-nameWidth)
+	return m.line(focused, m.marker(focused), styledSegment{pad(TruncTail(o.Name, nameWidth), nameWidth), m.titleStyle(focused)}, styledSegment{"  " + pad(TruncMiddle(o.plugin(), pluginWidth), pluginWidth) + "  " + state, m.th.Muted})
 }
 
 // columns budgets the identity, provider, and state in terminal cells.
@@ -135,8 +137,8 @@ func (m *conventionModel) columns(name, plugin, state string) string {
 	return cell(name, nameWidth) + "  " + cell(TruncMiddle(plugin, pluginWidth), pluginWidth) + "  " + state
 }
 func (m *conventionModel) View() tea.View {
-	lines := []string{m.th.Primary.Render("Branch convention"), m.th.Muted.Render(TruncTail(m.spec.Repository, m.w)), ""}
-	footer := "↑ ↓ move   Enter details   Esc exit"
+	lines := m.header("Branch convention", m.spec.Repository)
+	hints := []keyHint{{key: "↑ ↓", label: "move"}, {key: "Enter", label: "details"}, {key: "Esc", label: "exit"}}
 	var help []string
 	if m.review {
 		o := m.spec.Options[m.cursor]
@@ -153,21 +155,22 @@ func (m *conventionModel) View() tea.View {
 		}
 		body = append(body, "", "Applies to new branches in this repository.")
 		current := m.current(o)
-		footer = "↑ ↓ move   Enter choose   Esc back"
+		hints = []keyHint{{key: "↑ ↓", label: "move"}, {key: "Enter", label: "choose"}, {key: "Esc", label: "back"}, {key: "PgUp/PgDn", label: "scroll"}}
 		if current {
-			footer = "Enter back   Esc back"
+			hints = []keyHint{{key: "Enter", label: "back"}, {key: "Esc", label: "back"}, {key: "PgUp/PgDn", label: "scroll"}}
 		}
-		help = strings.Split(ansi.Wrap(footer, m.w, ""), "\n")
+		help = m.footer(hints)
 		actions := 2
-		budget := max(1, m.h-len(lines)-actions-len(help)-4)
+		budget := max(1, m.h-len(lines)-actions-len(help)-1-len(m.spacer()))
 		m.bodyOffset = min(m.bodyOffset, max(0, len(body)-budget))
 		lines = append(lines, body[m.bodyOffset:min(len(body), m.bodyOffset+budget)]...)
 		if len(body) > budget {
 			lines = append(lines, m.th.Muted.Render(fmt.Sprintf("%d–%d of %d · PgUp/PgDn scroll", m.bodyOffset+1, min(len(body), m.bodyOffset+budget), len(body))))
 		} else {
-			lines = append(lines, "")
+			lines = append(lines, m.spacer()...)
 		}
-		lines = append(lines, "", m.row("Back", m.choice == 0 || current))
+		lines = append(lines, m.spacer()...)
+		lines = append(lines, m.row("Back", m.choice == 0 || current))
 		if current {
 			lines = append(lines, m.th.Muted.Render("Current convention"))
 		} else {
@@ -175,7 +178,8 @@ func (m *conventionModel) View() tea.View {
 		}
 	} else {
 		if m.spec.Current == "" {
-			lines = append(lines, "No branch convention selected.", "")
+			lines = append(lines, "No branch convention selected.")
+			lines = append(lines, m.spacer()...)
 		} else if !m.spec.Available {
 			reason := m.spec.UnavailableReason
 			if reason == "" {
@@ -183,15 +187,15 @@ func (m *conventionModel) View() tea.View {
 			}
 			lines = append(lines, m.th.Warning.Render("Current convention unavailable"))
 			lines = append(lines, TruncTail(m.spec.Current, m.w), TruncTail(reason, m.w))
-			lines = append(lines, "")
+			lines = append(lines, m.spacer()...)
 		}
-		help = strings.Split(ansi.Wrap(footer, m.w, ""), "\n")
+		help = m.footer(hints)
 		if len(m.spec.Options) == 0 {
-			help = []string{"Esc exit"}
+			help = m.footer([]keyHint{{key: "Esc", label: "exit"}})
 			lines = append(lines, "No available conventions. Install or enable a provider.")
 		} else {
 			lines = append(lines, m.th.Muted.Render("  "+m.columns("Convention", "Plugin", "State")))
-			visible := max(1, m.h-len(lines)-len(help)-2)
+			visible := max(1, m.h-len(lines)-len(help)-1)
 			if m.cursor < m.offset {
 				m.offset = m.cursor
 			}
@@ -206,7 +210,7 @@ func (m *conventionModel) View() tea.View {
 				if m.current(o) {
 					state = "Current"
 				}
-				lines = append(lines, m.row(m.columns(o.Name, o.plugin(), state), i == m.cursor))
+				lines = append(lines, m.entry(o, state, i == m.cursor))
 			}
 			if end < len(m.spec.Options) || m.offset > 0 {
 				lines = append(lines, m.th.Muted.Render(fmt.Sprintf("%d–%d of %d", m.offset+1, end, len(m.spec.Options))))
@@ -214,12 +218,11 @@ func (m *conventionModel) View() tea.View {
 		}
 	}
 	if m.busy {
-		help = []string{"Saving convention…"}
+		help = append([]string{m.th.Muted.Render("Saving convention…")}, m.footer(nil)...)
 	}
-	for len(lines) < m.h-len(help)-1 {
+	for len(lines) < m.h-len(help) {
 		lines = append(lines, "")
 	}
-	lines = append(lines, m.th.Muted.Render(strings.Repeat("─", max(1, m.w))))
 	lines = append(lines, help...)
 	v := m.clamp(strings.Join(lines, "\n"))
 	v.AltScreen = true

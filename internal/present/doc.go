@@ -1,11 +1,11 @@
 // Package present is the generic interaction boundary between the CLI and the
-// terminal (ADR-0020, ADR-0021, ADD §12.2). It owns interaction state, key
+// terminal (ADR-0020, ADR-0021, ADR-0038, ADD §12.2). It owns interaction state, key
 // handling, viewport geometry, final receipts, theme application, and explicit
 // I/O; it exposes Input, Select, MultiSelect, and Confirm primitives and the
 // Wizard that composes ordered Steps into one full-screen alternate-buffer
 // Bubble Tea program per flow.
 //
-// A flow renders as a Primary top rule, the flow title, the trail of
+// A flow renders as the optional flow title, the trail of
 // accepted-step receipts, and the current step's body, with a full clear +
 // repaint every frame (which makes the inline renderer's resize / back-nav
 // ghosting impossible). Each step has explicit editing/completed/cancelled

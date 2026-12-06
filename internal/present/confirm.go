@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // ConfirmSpec describes a yes/no gate in front of a mutation. Impact is the
@@ -116,24 +117,32 @@ func (m confirmModel) body(width, height int) string {
 	case listCancelled, listCompleted:
 		return ""
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n", m.th.Primary.Render(m.spec.Title))
+	head := m.header(m.spec.Title, "")
+	foot := m.footer([]keyHint{{key: "←/→", label: "move"}, {key: "enter", label: "choose"}, {key: "y/n", label: "answer"}, {key: "esc", label: "cancel"}})
+	impact := []string{}
 	if m.spec.Impact != "" {
-		fmt.Fprintf(&b, "%s\n\n", m.spec.Impact)
+		impact = strings.Split(ansi.Wrap(m.spec.Impact, max(1, m.w), ""), "\n")
 	}
-	b.WriteString(m.choiceBar() + "\n\n")
-	b.WriteString(m.th.Muted.Render("←/→ move · enter choose · y/n · esc cancel"))
-	return b.String()
+	available := max(0, m.h-len(head)-len(foot)-1)
+	if len(impact) > available {
+		impact = impact[:available]
+		if available > 0 {
+			impact[available-1] = TruncTail(impact[available-1]+"…", m.w)
+		}
+	}
+	out := append(head, impact...)
+	out = append(out, m.choiceBar())
+	return strings.Join(append(out, foot...), "\n")
 }
 
 func (m confirmModel) choiceBar() string {
 	accept, reject := "  "+m.spec.accept()+"  ", "  "+m.spec.reject()+"  "
 	if m.focus == 0 {
-		accept = m.th.Primary.Render("[ " + m.spec.accept() + " ]")
+		accept = "[ " + m.spec.accept() + " ]"
 	} else {
-		reject = m.th.Primary.Render("[ " + m.spec.reject() + " ]")
+		reject = "[ " + m.spec.reject() + " ]"
 	}
-	return accept + "  " + reject
+	return m.line(true, m.marker(true), styledSegment{accept, m.titleStyle(m.focus == 0)}, styledSegment{"  ", m.th.Text}, styledSegment{reject, m.titleStyle(m.focus == 1)})
 }
 
 // Confirm runs a yes/no gate. It returns (true,nil) on accept, (false,nil) on

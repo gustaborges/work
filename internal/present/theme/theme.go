@@ -11,8 +11,8 @@ import (
 // bold; with colour disabled every token is a plain style that emits no escape
 // bytes at all. No renderer defines its own colour (contracts/theme.md).
 type Theme struct {
-	Primary   lipgloss.Style // titles, focused option, active group/tab, brand start
-	Secondary lipgloss.Style // key hints, secondary emphasis, brand end
+	Primary   lipgloss.Style // titles, focus markers, active group/tab, brand start
+	Secondary lipgloss.Style // secondary emphasis, brand end
 	Success   lipgloss.Style // the ✔ receipt mark
 	Warning   lipgloss.Style // non-fatal notices
 	Danger    lipgloss.Style // the ✘ mark, validation errors, destructive emphasis

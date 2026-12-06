@@ -15,75 +15,23 @@ const (
 	pickerMaxWidth = 88
 	// pickerNarrow is the width below which a row with two columns moves its
 	// status to a second line.
-	pickerNarrow = 65
-	// Below pickerCompactHeight the blank spacers are given up to the list;
-	// below pickerTightHeight the footer rule is too.
-	pickerCompactHeight = 16
-	pickerTightHeight   = 12
-	pickerRowIndent     = MarkerSlot + CheckboxSlot
+	pickerNarrow    = 65
+	pickerRowIndent = MarkerSlot + CheckboxSlot
 )
 
-type pickerHint struct {
-	key, label string
-	inactive   bool
-}
+type pickerHint = keyHint
+type pickerSegment = styledSegment
 
-type pickerSegment struct {
-	text  string
-	style lipgloss.Style
-}
-
-func (m *pickerModel) width() int { return max(1, min(m.w, pickerMaxWidth)) }
-
-func (m *pickerModel) spacer() []string {
-	if m.h < pickerCompactHeight {
-		return nil
-	}
-	return []string{""}
-}
-
-// line draws segments as one row, tinting it across the full width when
-// focused and the terminal can show a background.
+func (m *pickerModel) width() int              { return max(1, min(m.w, pickerMaxWidth)) }
+func (m *pickerModel) presentation() baseFrame { f := m.baseFrame; f.w = m.width(); return f }
+func (m *pickerModel) spacer() []string        { return m.presentation().spacer() }
 func (m *pickerModel) line(focused bool, segments ...pickerSegment) string {
-	tint := m.th.Focus.GetBackground()
-	_, none := tint.(lipgloss.NoColor)
-	tinted := focused && !none
-	var b strings.Builder
-	used := 0
-	for _, s := range segments {
-		if s.text == "" {
-			continue
-		}
-		style := s.style
-		if tinted {
-			style = style.Background(tint)
-		}
-		b.WriteString(style.Render(s.text))
-		used += DisplayWidth(s.text)
-	}
-	if tinted && used < m.width() {
-		b.WriteString(lipgloss.NewStyle().Background(tint).Render(strings.Repeat(" ", m.width()-used)))
-	}
-	return b.String()
+	return m.presentation().line(focused, segments...)
 }
-
 func (m *pickerModel) titleStyle(focused bool) lipgloss.Style {
-	if focused && m.cap.ColorEnabled {
-		return m.th.Text.Bold(true)
-	}
-	return m.th.Text
+	return m.presentation().titleStyle(focused)
 }
-
-func (m *pickerModel) marker(focused bool) pickerSegment {
-	if focused {
-		return pickerSegment{"❯ ", m.th.Primary}
-	}
-	return pickerSegment{"  ", m.th.Text}
-}
-
-func pad(s string, width int) string {
-	return s + strings.Repeat(" ", max(0, width-DisplayWidth(s)))
-}
+func (m *pickerModel) marker(focused bool) pickerSegment { return m.presentation().marker(focused) }
 
 // columns reports whether the list has a second column and, if so, how wide
 // the first one is. It looks at every item so filtering never shifts columns.
@@ -155,69 +103,13 @@ func (m *pickerModel) row(i int, focused bool, titleColumn int, hasMeta bool) []
 	return out
 }
 
-// pickerWindow returns the half-open range of rows to draw in available lines,
-// keeping cursor inside it and never splitting a row.
-func pickerWindow(heights []int, cursor, offset, available int) (int, int) {
-	n := len(heights)
-	if n == 0 {
-		return 0, 0
-	}
-	span := func(from, to int) int {
-		total := 0
-		for _, h := range heights[from:to] {
-			total += h
-		}
-		return total
-	}
-	offset = max(0, min(offset, cursor))
-	for offset < cursor && span(offset, cursor+1) > available {
-		offset++
-	}
-	for offset > 0 && span(offset-1, n) <= available {
-		offset--
-	}
-	end := offset
-	for end < n && span(offset, end+1) <= available {
-		end++
-	}
-	return offset, max(end, offset+1)
-}
-
 func (m *pickerModel) rule() string { return m.th.Muted.Render(strings.Repeat("─", m.width())) }
 
-// hintLines packs key hints into lines without splitting a hint.
 func (m *pickerModel) hintLines(hints []pickerHint) []string {
-	var lines []string
-	current, used := "", 0
-	for _, h := range hints {
-		plain := DisplayWidth(h.key) + 1 + DisplayWidth(h.label)
-		keyStyle := m.th.Text
-		if h.inactive {
-			keyStyle = m.th.Muted
-		}
-		text := keyStyle.Render(h.key) + " " + m.th.Muted.Render(h.label)
-		switch {
-		case used == 0:
-			current, used = text, plain
-		case used+2+plain <= m.width():
-			current, used = current+"  "+text, used+2+plain
-		default:
-			lines = append(lines, current)
-			current, used = text, plain
-		}
-	}
-	if used > 0 {
-		lines = append(lines, current)
-	}
-	return lines
+	return m.presentation().hintLines(hints)
 }
-
 func (m *pickerModel) header(title, scope string) []string {
-	out := []string{m.th.Primary.Render(TruncTail(title, m.width()))}
-	if scope != "" {
-		out = append(out, m.th.Muted.Render(TruncTail(scope, m.width())))
-	}
-	return append(out, m.spacer()...)
+	return m.presentation().header(title, scope)
 }
 
 func (m *pickerModel) listHints() []pickerHint {
@@ -271,7 +163,7 @@ func (m *pickerModel) listView() []string {
 
 	hints := m.hintLines(m.listHints())
 	footerHeight := len(m.spacer()) + 2 + len(hints)
-	if m.h >= pickerTightHeight {
+	if m.h >= tightHeight {
 		footerHeight++
 	}
 	available := max(1, m.h-len(head)-footerHeight)
@@ -285,7 +177,7 @@ func (m *pickerModel) listView() []string {
 		rendered[n] = m.row(i, n == m.cursor, titleColumn, hasMeta)
 		heights[n] = len(rendered[n])
 	}
-	first, end := pickerWindow(heights, m.cursor, m.offset, available)
+	first, end := rowWindow(heights, m.cursor, m.offset, available)
 	m.offset, m.rows = first, max(1, end-first)
 
 	var body []string
@@ -309,7 +201,7 @@ func (m *pickerModel) listView() []string {
 	out := append(head, body...)
 	out = append(out, m.spacer()...)
 	out = append(out, preview)
-	if m.h >= pickerTightHeight {
+	if m.h >= tightHeight {
 		out = append(out, m.rule())
 	}
 	out = append(out, m.th.Muted.Render(TruncTail(m.countLine(len(found), first, end), m.width())))
@@ -416,7 +308,7 @@ func (m *pickerModel) flowView() []string {
 	}
 	layout := func(hints []pickerHint) ([]string, int) {
 		foot := m.spacer()
-		if m.h >= pickerTightHeight || len(actions) == 0 {
+		if m.h >= tightHeight || len(actions) == 0 {
 			foot = append(foot, m.rule())
 		}
 		foot = append(foot, m.hintLines(append(hints, pickerHint{key: "Esc", label: escape}))...)

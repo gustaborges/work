@@ -22,7 +22,7 @@ func TestMarketplaceManagerGeometryAndTerminalCapabilities(t *testing.T) {
 			hubRun(t, bin, env, dir, "plugin", "marketplace", "add", local)
 			hubRun(t, bin, env, dir, "plugin", "add", "alpha@demo")
 
-			for _, size := range []pty.Winsize{{Rows: 18, Cols: 60}, {Rows: 30, Cols: 100}} {
+			for _, size := range []pty.Winsize{{Rows: 10, Cols: 40}, {Rows: 18, Cols: 60}, {Rows: 24, Cols: 80}, {Rows: 50, Cols: 160}} {
 				cmd := exec.Command(bin, "plugin")
 				cmd.Env, cmd.Dir = env, dir
 				c := startConsole(t, size, cmd)
@@ -43,10 +43,14 @@ func TestMarketplaceManagerGeometryAndTerminalCapabilities(t *testing.T) {
 			cmd.Env, cmd.Dir = env, dir
 			c := startConsole(t, pty.Winsize{Rows: 30, Cols: 100}, cmd)
 			managerScreen(c, "alpha@demo")
-			for _, size := range []pty.Winsize{{Rows: 18, Cols: 60}, {Rows: 30, Cols: 100}} {
+			for _, size := range []pty.Winsize{{Rows: 10, Cols: 40}, {Rows: 24, Cols: 80}, {Rows: 50, Cols: 160}} {
 				if err := pty.Setsize(c.f, &size); err != nil {
 					t.Fatal(err)
 				}
+				c.rows, c.cols = int(size.Rows), int(size.Cols)
+				settle()
+				managerScreen(c, "alpha@demo", "Esc close")
+				assertNoLineExceeds(t, c.screen(), int(size.Cols))
 			}
 			c.send("/alpha")
 			c.expect("/ alpha")

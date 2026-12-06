@@ -13,12 +13,13 @@ import (
 // and ←/→/Tab switch tabs. When Filterable, "/" starts a case-insensitive
 // substring filter.
 type SelectSpec[T any] struct {
-	Title       string
-	Description string
-	Options     []Option[T]
-	Grouped     bool
-	Filterable  bool
-	Receipt     func(Option[T]) string
+	Title            string
+	Description      string
+	Options          []Option[T]
+	Grouped          bool
+	Filterable       bool
+	GapBeforeOptions bool
+	Receipt          func(Option[T]) string
 }
 
 type selectModel[T any] struct {
@@ -82,18 +83,46 @@ func (m *selectModel[T]) refilter() {
 
 // rows is how many option rows fit the viewport after chrome.
 func (m selectModel[T]) rows() int {
-	reserved := 3 // title + scroll line + help/filter line
-	if m.spec.Description != "" {
-		reserved += lineCount(Wrap(m.spec.Description, m.w))
-	}
+	head, foot := m.listChrome()
+	first, end, _ := listWindow(optionHeights(m.spec.Options, m.visible), m.cursor, m.offset, max(1, m.h-len(head)-len(foot)), m.entryGap(m.twoLine))
+	return max(1, end-first)
+}
+
+func (m selectModel[T]) listChrome() ([]string, []string) {
+	head := []string{m.th.Primary.Render(TruncTail(m.spec.Title, m.w))}
+
 	if len(m.tabs) > 0 {
-		reserved += 2
+		head = append(head, m.tabBar())
+		head = append(head, m.spacer()...)
 	}
-	per := 1
-	if m.twoLine {
-		per = 2
+	hints := []keyHint{{key: "↑/↓", label: "move"}, {key: "enter", label: "select"}}
+	if m.filtering {
+		head = append(head, m.th.Text.Render("/ "+TruncTail(m.filter, max(1, m.w-3))+"█"))
+		hints = append(hints, keyHint{key: "esc", label: "clear filter"}, keyHint{key: "ctrl+c", label: "cancel"})
+	} else {
+		if m.spec.Filterable {
+			hints = append(hints, keyHint{key: "/", label: "filter"})
+		}
+		hints = append(hints, keyHint{key: "q/esc", label: "quit"})
 	}
-	return max((Budget{Height: m.h, Reserved: reserved}).VisibleRows()/per, 1)
+	if len(m.tabs) > 1 {
+		hints = append([]keyHint{{key: "←/→", label: "switch"}}, hints...)
+	}
+	foot := m.footer(hints)
+	if m.spec.Description != "" {
+		desc := strings.Split(m.th.Muted.Render(Wrap(m.spec.Description, m.w)), "\n")
+		entryHeight := 1
+		if m.twoLine {
+			entryHeight = 2
+		}
+		desc = desc[:min(len(desc), max(0, m.h-len(head)-len(foot)-entryHeight-1))]
+		rest := append(desc, head[1:]...)
+		head = append(head[:1:1], rest...)
+	}
+	if m.spec.GapBeforeOptions && m.h-len(head)-len(foot) > 2 {
+		head = append(head, "")
+	}
+	return head, foot
 }
 
 func (m selectModel[T]) Init() tea.Cmd { return nil }
@@ -228,43 +257,29 @@ func (m selectModel[T]) cursorPos() (tea.Position, bool) { return tea.Position{}
 
 func (m selectModel[T]) body(width, height int) string {
 	m.w, m.h = width, height
-	switch m.state {
-	case listCompleted, listCancelled:
+	if m.state == listCompleted || m.state == listCancelled {
 		return ""
 	}
-
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n", m.th.Primary.Render(m.spec.Title))
-	if m.spec.Description != "" {
-		fmt.Fprintf(&b, "%s\n", m.th.Muted.Render(Wrap(m.spec.Description, m.w)))
-	}
-	if len(m.tabs) > 0 {
-		b.WriteString(m.tabBar() + "\n\n")
-	}
-
-	rows := m.rows()
-	end := min(m.offset+rows, len(m.visible))
+	head, foot := m.listChrome()
+	available := max(1, m.h-len(head)-len(foot))
+	gap := m.entryGap(m.twoLine)
+	first, end, scrolling := listWindow(optionHeights(m.spec.Options, m.visible), m.cursor, m.offset, available, gap)
+	out := head
 	if len(m.visible) == 0 {
-		b.WriteString(m.th.Muted.Render("  no match") + "\n")
+		out = append(out, m.th.Muted.Render("  no match"))
 	}
-	for i := m.offset; i < end; i++ {
-		opt := m.spec.Options[m.visible[i]]
-		spec := RowSpec{Width: m.w, Focused: i == m.cursor, Primary: opt.Primary, Secondary: opt.Secondary}
-		writeRow(&b, m.th, Row(spec), i == m.cursor)
+	for i := first; i < end; i++ {
+		if i > first && gap > 0 {
+			out = append(out, "")
+		}
+		idx := m.visible[i]
+		opt := m.spec.Options[idx]
+		out = append(out, m.optionRow(RowSpec{Width: m.w, Focused: i == m.cursor, Primary: opt.Primary, Secondary: opt.Secondary})...)
 	}
-
-	if len(m.visible) > rows {
-		fmt.Fprintf(&b, "%s\n", m.th.Muted.Render(fmt.Sprintf("  %d–%d of %d", m.offset+1, end, len(m.visible))))
-	} else {
-		b.WriteString("\n")
+	if scrolling {
+		out = append(out, m.th.Muted.Render(fmt.Sprintf("  %d–%d of %d", first+1, end, len(m.visible))))
 	}
-
-	if m.filtering {
-		fmt.Fprintf(&b, "%s%s", m.th.Secondary.Render("/"), m.filter)
-	} else {
-		b.WriteString(m.th.Muted.Render(m.helpLine()))
-	}
-	return b.String()
+	return strings.Join(append(out, foot...), "\n")
 }
 
 func (m selectModel[T]) tabBar() string {
@@ -277,17 +292,6 @@ func (m selectModel[T]) tabBar() string {
 		}
 	}
 	return strings.Join(parts, "  ")
-}
-
-func (m selectModel[T]) helpLine() string {
-	h := "↑/↓ move · enter select · q quit"
-	if m.spec.Filterable {
-		h = "↑/↓ move · / filter · enter select · q quit"
-	}
-	if len(m.tabs) > 1 {
-		h = "←/→ switch · " + h
-	}
-	return h
 }
 
 // Select runs a single-choice step and returns the chosen option's Value.
