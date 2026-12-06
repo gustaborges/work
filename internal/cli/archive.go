@@ -74,6 +74,11 @@ func runArchive(cmd *cobra.Command, args []string, f archiveFlags) error {
 		}
 	}
 
+	// --yes confirms named Works; it never chooses them.
+	if f.yes && len(args) == 0 {
+		return diag.New(diag.Usage, "pass one or more Work ids with --yes; omit --yes to pick from the list")
+	}
+
 	home, err := workhome.Resolve()
 	if err != nil {
 		return diag.Wrap(diag.BootstrapFailed, err, "cannot locate the Work home directory")
@@ -159,58 +164,25 @@ func runArchive(cmd *cobra.Command, args []string, f archiveFlags) error {
 	var declinedDirty []worklist.WorkRow
 	acknowledgedDirty := make(map[string]bool)
 	requestedCount := len(rows)
-	if interactive {
-		initial := present.Answers{}
-		var steps []present.Step
-		if explicit {
-			initial["rows"] = rows
-		} else {
-			active, err := worklist.List(db, false)
-			if err != nil {
-				return diag.Wrap(diag.BootstrapFailed, err, "cannot read the lookup index")
-			}
-			opts := make([]present.Option[worklist.WorkRow], len(active))
-			for i, r := range active {
-				opts[i] = present.Option[worklist.WorkRow]{Value: r, Primary: r.DisplayName, Secondary: r.RelativeTime + " • " + r.Branch}
-			}
-			steps = append(steps, present.MultiSelectStep("rows", func(present.Answers) (present.MultiSelectSpec[worklist.WorkRow], error) {
-				return present.MultiSelectSpec[worklist.WorkRow]{Title: "Archive Works", Filterable: true, Options: opts}, nil
-			}))
+	// --yes is the confirmation, so it skips every screen; dirty Works still
+	// need --force-dirty.
+	if interactive && !f.yes {
+		active, err := worklist.List(db, false)
+		if err != nil {
+			return diag.Wrap(diag.BootstrapFailed, err, "cannot read the lookup index")
 		}
-		var dirtyRows []worklist.WorkRow
-		steps = append(steps,
-			present.ConfirmStep("confirm", func(a present.Answers) (present.ConfirmSpec, error) {
-				selected, _ := a.Value("rows").([]worklist.WorkRow)
-				return present.ConfirmSpec{Title: "Archive Works", Impact: archiveConfirmImpact(selected, workspaceRoot), Accept: "Archive", Reject: "Cancel"}, nil
-			}),
-			present.ConfirmSequenceStep("dirty", func(a present.Answers) ([]present.ConfirmSpec, error) {
-				if !a.Bool("confirm") || f.forceDirty {
-					return nil, nil
-				}
-				selected, _ := a.Value("rows").([]worklist.WorkRow)
-				dirtyRows = dirtyArchiveRows(selected)
-				specs := make([]present.ConfirmSpec, 0, len(dirtyRows))
-				for _, r := range dirtyRows {
-					specs = append(specs, present.ConfirmSpec{Title: r.DisplayName + "  (" + r.Branch + ")", Impact: "This worktree has uncommitted or untracked changes.\nArchiving it anyway will lose those changes.", Accept: "Archive anyway", Reject: "Keep active"})
-				}
-				return specs, nil
-			}),
-		)
-		ans, err := present.Wizard(ctx, pio, present.WizardSpec{Title: "Archive Works", Initial: initial, Steps: steps})
+		choice, err := chooseArchive(ctx, pio, active, rows, f.forceDirty)
 		if err != nil {
 			return err
 		}
-		if !ans.Bool("confirm") {
-			return diag.New(diag.Cancelled, "archival declined at the confirmation prompt")
+		rows, requestedCount = choice.rows, len(choice.rows)
+		if !f.forceDirty {
+			for i, r := range choice.dirty {
+				acknowledgedDirty[r.ID] = choice.approved[i]
+			}
+			declinedDirty = declinedDirtyRows(choice.dirty, choice.approved)
+			rows = filterDirtyDeclines(rows, choice.dirty, choice.approved)
 		}
-		rows, _ = ans.Value("rows").([]worklist.WorkRow)
-		requestedCount = len(rows)
-		dirtyAnswers, _ := ans.Value("dirty").([]bool)
-		for i, r := range dirtyRows {
-			acknowledgedDirty[r.ID] = i < len(dirtyAnswers) && dirtyAnswers[i]
-		}
-		declinedDirty = declinedDirtyRows(dirtyRows, dirtyAnswers)
-		rows = filterDirtyDeclines(rows, dirtyRows, dirtyAnswers)
 	}
 
 	// Non-interactive single-target dirty guard is fatal (exit 23) only when
@@ -226,22 +198,8 @@ func runArchive(cmd *cobra.Command, args []string, f archiveFlags) error {
 
 	cwd, _ := os.Getwd()
 
-	rep, runErr := archive.Run(ctx, archive.Params{
-		Home:          home,
-		DB:            db,
-		WorkspaceRoot: workspaceRoot,
-		Rows:          projectionRows(db, rows),
-		ForceDirty:    f.forceDirty,
-		// Reuse only this Work's recorded approval. A different Work that becomes
-		// dirty after preflight stays active without another full-screen session.
-		AckDirty: func(row projection.Work) (bool, error) {
-			return acknowledgedDirty[row.ID], nil
-		},
-		CallerCWD: cwd,
-	})
-
 	repositionOut := false
-	for _, o := range rep.Outcomes {
+	printOutcome := func(o archive.Outcome) {
 		switch o.State {
 		case archive.StateArchived:
 			fmt.Fprintf(out, "work: archived %s  (%s)\n", o.ID, o.ArchivedDir)
@@ -261,6 +219,22 @@ func runArchive(cmd *cobra.Command, args []string, f archiveFlags) error {
 			repositionOut = true
 		}
 	}
+
+	rep, runErr := archive.Run(ctx, archive.Params{
+		Home:          home,
+		DB:            db,
+		WorkspaceRoot: workspaceRoot,
+		Rows:          projectionRows(db, rows),
+		ForceDirty:    f.forceDirty,
+		// Reuse only this Work's recorded approval. A different Work that becomes
+		// dirty after preflight stays active without another full-screen session.
+		AckDirty: func(row projection.Work) (bool, error) {
+			return acknowledgedDirty[row.ID], nil
+		},
+		OnOutcome: printOutcome,
+		CallerCWD: cwd,
+	})
+
 	for _, r := range declinedDirty {
 		fmt.Fprintf(errOut, "note: %s: worktree has uncommitted or untracked changes — left active\n", r.ID)
 	}
@@ -280,19 +254,6 @@ func runArchive(cmd *cobra.Command, args []string, f archiveFlags) error {
 	}
 
 	return runErr
-}
-
-func dirtyArchiveRows(rows []worklist.WorkRow) []worklist.WorkRow {
-	var dirty []worklist.WorkRow
-	for _, r := range rows {
-		if r.WorktreePath == "" {
-			continue
-		}
-		if d, err := gitx.Open(r.WorktreePath).IsDirty(); err == nil && d {
-			dirty = append(dirty, r)
-		}
-	}
-	return dirty
 }
 
 func filterDirtyDeclines(rows, dirty []worklist.WorkRow, answers []bool) []worklist.WorkRow {
@@ -332,29 +293,4 @@ func projectionRows(db *projection.DB, rows []worklist.WorkRow) []projection.Wor
 		out = append(out, w)
 	}
 	return out
-}
-
-// archiveConsequences is the destructive-effects block every archive
-// confirmation states (F2 contract cli-work-archive.md §3): the worktrees are
-// removed, the snapshots relocate, the branches survive.
-func archiveConsequences(n int, workspaceRoot string) string {
-	dir := "the archived area"
-	if workspaceRoot != "" {
-		dir = workspaceRoot + "/archived/"
-	}
-	return fmt.Sprintf(
-		"%d worktree(s) will be destroyed.\nSnapshots move to %s\nBranches are kept.",
-		n, dir)
-}
-
-// archiveConfirmImpact is the preview for the explicit-target confirmation: the
-// Works about to be archived, then the shared consequences block.
-func archiveConfirmImpact(rows []worklist.WorkRow, workspaceRoot string) string {
-	var b strings.Builder
-	for _, r := range rows {
-		fmt.Fprintf(&b, "  %s  (%s)\n", r.DisplayName, r.Branch)
-	}
-	b.WriteString("\n")
-	b.WriteString(archiveConsequences(len(rows), workspaceRoot))
-	return b.String()
 }

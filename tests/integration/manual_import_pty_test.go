@@ -61,16 +61,25 @@ func TestManualImportJourney(t *testing.T) {
 			cmd.Dir = dir
 			c := startConsole(t, pty.Winsize{Rows: 24, Cols: 80}, cmd)
 			if mode == "omitted" || mode == "cancel-selection" {
-				c.expect("Choose an Importer")
-				c.expect("manual-suite@suite/importer")
-				if strings.Contains(c.screen(), "manual-suite@suite/needs-input") || strings.Contains(c.screen(), "manual-suite@suite/automatic-only") {
-					t.Fatal(c.screen())
+				c.expect("Import context")
+				c.expect("Context importer")
+				settle()
+				// Unmet inputs are listed as unavailable; an importer without
+				// manual availability is never offered.
+				if s := c.screen(); !strings.Contains(s, "Issue importer") || !strings.Contains(s, "Unavailable") || strings.Contains(s, "automatic-only") {
+					t.Fatal(s)
 				}
 				if mode == "cancel-selection" {
 					c.send("\x1b")
 				} else {
-					c.send("\r")
+					c.send(" \r")
+					c.expect("Run 1 importer?")
+					c.send("\x1b[B\r")
 				}
+			}
+			if mode == "explicit" || mode == "interrupt" {
+				c.expect("Run 1 importer?")
+				c.send("\x1b[B\r")
 			}
 			if mode == "interrupt" {
 				if err := <-ready; err != nil {

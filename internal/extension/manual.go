@@ -46,6 +46,63 @@ func ManualCandidates(reg *registry.Registry, role string, s Subject) []Decision
 	return out
 }
 
+// Requirement is one required input of a manual Importer and whether the
+// current Work satisfies it.
+type Requirement struct {
+	// Input is the declared "<source>:<key>" spelling.
+	Input string
+	Met   bool
+}
+
+// ManualEvaluation explains why a manual Importer can or cannot run.
+type ManualEvaluation struct {
+	Component registry.Component
+	// Enabled reports the providing package's retained enablement.
+	Enabled bool
+	// Requirements lists the required inputs in declaration order. Optional
+	// inputs never block an Importer and are left out.
+	Requirements []Requirement
+}
+
+// Eligible reports whether the Importer can run now.
+func (e ManualEvaluation) Eligible() bool {
+	return e.Enabled && !slices.ContainsFunc(e.Requirements, func(r Requirement) bool { return !r.Met })
+}
+
+// ManualEvaluations reports every installed manual Importer, including those of
+// disabled packages, with the criteria it must meet for s. The result is sorted
+// by qualified identity and the eligible entries are exactly ManualCandidates.
+// reg is the raw installed registry; nothing is executed.
+func ManualEvaluations(reg *registry.Registry, s Subject) []ManualEvaluation {
+	var out []ManualEvaluation
+	for _, c := range reg.Extensions(plugin.RoleImporter) {
+		if c.Manual == nil || strings.TrimSpace(c.Manual.DisplayName) == "" {
+			continue
+		}
+		e := ManualEvaluation{Component: c, Enabled: reg.PackageEnabled(c.Provider)}
+		for _, raw := range c.Inputs {
+			in, err := plugin.ParseInput(raw)
+			if err != nil {
+				e.Requirements = append(e.Requirements, Requirement{Input: raw})
+				continue
+			}
+			if in.Optional {
+				continue
+			}
+			// Against the raw registry, as ResolveInputs does at run time: a
+			// qualified key may name a package that is itself disabled while its
+			// saved value is still readable. Enablement is checked separately.
+			_, found := lookup(reg, c.Provider, in, s)
+			e.Requirements = append(e.Requirements, Requirement{Input: raw, Met: found})
+		}
+		out = append(out, e)
+	}
+	slices.SortFunc(out, func(a, b ManualEvaluation) int {
+		return strings.Compare(a.Component.QualifiedName(), b.Component.QualifiedName())
+	})
+	return out
+}
+
 // ResolveManual resolves identity before any importer input filtering, so a
 // bare ambiguous name never silently selects the provider whose inputs exist.
 func ResolveManual(reg *registry.Registry, role, reference string) (registry.Component, error) {

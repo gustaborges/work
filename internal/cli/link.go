@@ -60,7 +60,7 @@ func newLinkCmd() *cobra.Command {
 			} else {
 				choices := extension.ManualCandidates(reg, plugin.RoleLinker, extension.Subject{State: current.State, WorktreePath: current.WorktreePath})
 				if len(choices) == 0 {
-					return noManualCandidates(reg, plugin.RoleLinker)
+					return noManualCandidates(plugin.RoleLinker)
 				}
 				answers, err := present.Wizard(cmd.Context(), contextIO(cmd), present.WizardSpec{Title: "Link a Work", Steps: []present.Step{
 					present.SelectStep("provider", func(present.Answers) (present.SelectSpec[registry.Component], error) {

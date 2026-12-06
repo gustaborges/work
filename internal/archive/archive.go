@@ -77,6 +77,10 @@ type Params struct {
 	// previously recorded per-Work acknowledgement. A nil AckDirty leaves a
 	// dirty Work active.
 	AckDirty func(projection.Work) (bool, error)
+	// OnOutcome, when non-nil, receives each Work's result as soon as that Work
+	// is settled, in Rows order and on Run's goroutine. It is called after the
+	// Work's lock is released.
+	OnOutcome func(Outcome)
 	// CallerCWD is the caller's resolved working directory, for reposition-out
 	// detection. Empty disables the check.
 	CallerCWD string
@@ -110,15 +114,24 @@ func (r Report) Failed() bool {
 // back a Work already archived earlier in the batch (FR-017). The returned error
 // is a diag.ArchiveFailed naming the Works that need the index to self-heal;
 // Report is always populated, error or not.
+//
+// ctx is not consulted once Run starts: the caller has already obtained the
+// confirmation, and an interrupt must not leave later Works active just because
+// another process briefly holds their lock. Each lock wait is bounded by
+// lockTimeout instead.
 func Run(ctx context.Context, p Params) (Report, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	ctx = context.WithoutCancel(ctx)
 	var rep Report
 	for i, row := range p.Rows {
 		last := i == len(p.Rows)-1
 		o := archiveOne(ctx, p, row, last)
 		rep.Outcomes = append(rep.Outcomes, o)
+		if p.OnOutcome != nil {
+			p.OnOutcome(o)
+		}
 	}
 	if rep.Failed() {
 		var ids []string

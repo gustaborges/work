@@ -105,11 +105,11 @@ The user runs `work start <PR link>`. The Starter resolves the repository and ba
 
 ### 7.3 Resume and archive work
 
-With `work resume`, the user selects a Work in most-recently-accessed order; `work resume <work>` skips selection. With `work archive`, the user selects active works, confirms, and Work destroys the worktrees and archives the remaining files and state snapshot; explicit targets in `work archive <work...>` skip only selection, not confirmation.
+With `work resume`, the user selects a Work in most-recently-accessed order; `work resume <work>` skips selection. With `work archive`, the user selects active works, reviews them, decides each one with uncommitted changes, and Work destroys the worktrees and archives the remaining files and state snapshot; explicit targets in `work archive <work...>` skip only selection, not confirmation, unless `--yes` supplies it.
 
 ### 7.4 Import context manually
 
-Inside a Work, the user runs `work import`, chooses an available manual Importer, and Work runs it only if all required inputs are present. `work import <importer>` skips selection. The produced files are incorporated after collision validation.
+Inside a Work, the user runs `work import`, selects one or more available manual Importers, reviews them, and Work runs each only if all its required inputs are present. Unavailable Importers are listed with the criteria they require. `work import <importer>` skips selection. The produced files are incorporated after collision validation.
 
 ### 7.5 Associate a link manually
 
@@ -150,7 +150,7 @@ The user registers a marketplace, browses its catalog, and selects one plugin to
 * **FR-27.** Work must resolve inputs in the `work`, `meta`, and `link` namespaces and project to the subprocess only the inputs declared by the component; missing optional inputs must be omitted.
 * **FR-28.** For each Importer execution, Work must provide a unique temporary directory, validate all collisions before changing the Work, and never silently overwrite files.
 * **FR-29.** An automatic Linker or Importer failure after Work creation must complete `work start` with a warning and diagnostic, without rolling back the Work. A successful discovery with no value is not an error.
-* **FR-30.** Inside a Work, `work import` must offer Importers that declare `manual` and are eligible, and run the selected `import` operation; an explicit Importer must skip selection without skipping eligibility validation.
+* **FR-30.** Inside a Work, `work import` must allow selecting only Importers that declare `manual` and are eligible, show the others as unavailable with their unmet requirements, and run each selected `import` operation after review; one failure must not discard or prevent the other selections where it is safe to continue. An explicit Importer must skip selection without skipping eligibility validation. See ADR-0037.
 * **FR-31.** Inside a Work, `work link` must offer Linkers that declare `manual`, prompt for a non-empty value, and persist that value under the Linker key; an explicit Linker and value must allow the same operation without the TUI.
 * **FR-32.** Work state, metadata, and links must be persisted in semantically distinct sections in the same canonical snapshot. Each link key keeps a single value; Starter publication, eligible discovery, and manual association perform upserts, and the last source that actually publishes wins. Automatic start discovery must preserve already-known links under FR-85.
 * **FR-33.** The `work-state.json` snapshot must be updated atomically, versioned by schema, and controlled exclusively by the core; plugins interact with state only through public inputs and outputs.

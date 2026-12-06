@@ -18,6 +18,7 @@ type Theme struct {
 	Danger    lipgloss.Style // the ✘ mark, validation errors, destructive emphasis
 	Muted     lipgloss.Style // descriptions, secondary metadata, scroll position line
 	Text      lipgloss.Style // body text — always the terminal foreground, never recoloured
+	Focus     lipgloss.Style // quiet background tint behind the focused row; background only
 
 	// Cap is the capability probe this theme was built from.
 	Cap Capability
@@ -35,6 +36,7 @@ var palette = map[string]tokenPalette{
 	"warning":   {"#D9A521", "#8A6D1A"},
 	"danger":    {"#FF5C7A", "#B4233F"},
 	"muted":     {"#8A8A8A", "#6B6B6B"},
+	"focus":     {"#262F33", "#E1ECEF"},
 }
 
 // New builds the active theme from a capability probe and a dark/light signal.
@@ -47,16 +49,18 @@ func New(cap Capability, dark bool) Theme {
 		plain := lipgloss.NewStyle()
 		t.Primary, t.Secondary, t.Success = plain, plain, plain
 		t.Warning, t.Danger, t.Muted, t.Text = plain, plain, plain, plain
+		t.Focus = plain
 		return t
 	}
 
-	fg := func(name string) lipgloss.Style {
-		p := palette[name]
-		hex := p.dark
-		if !dark {
-			hex = p.light
+	hex := func(name string) string {
+		if dark {
+			return palette[name].dark
 		}
-		return lipgloss.NewStyle().Foreground(cap.Profile.Convert(lipgloss.Color(hex)))
+		return palette[name].light
+	}
+	fg := func(name string) lipgloss.Style {
+		return lipgloss.NewStyle().Foreground(cap.Profile.Convert(lipgloss.Color(hex(name))))
 	}
 
 	t.Primary = fg("primary").Bold(true)
@@ -66,6 +70,12 @@ func New(cap Capability, dark bool) Theme {
 	t.Danger = fg("danger")
 	t.Muted = fg("muted")
 	t.Text = lipgloss.NewStyle()
+	t.Focus = lipgloss.NewStyle()
+	// A 16-colour terminal has no tint quiet enough to leave text readable; the
+	// focus marker and bold title carry focus there.
+	if cap.Profile >= colorprofile.ANSI256 {
+		t.Focus = t.Focus.Background(cap.Profile.Convert(lipgloss.Color(hex("focus"))))
+	}
 	return t
 }
 
