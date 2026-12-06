@@ -74,19 +74,12 @@ func (e ManualEvaluation) Eligible() bool {
 // by qualified identity and the eligible entries are exactly ManualCandidates.
 // reg is the raw installed registry; nothing is executed.
 func ManualEvaluations(reg *registry.Registry, s Subject) []ManualEvaluation {
-	effective := reg.Effective()
 	var out []ManualEvaluation
 	for _, c := range reg.Extensions(plugin.RoleImporter) {
 		if c.Manual == nil || strings.TrimSpace(c.Manual.DisplayName) == "" {
 			continue
 		}
 		e := ManualEvaluation{Component: c, Enabled: reg.PackageEnabled(c.Provider)}
-		// A disabled provider is absent from the effective catalog, which would
-		// make its own private keys look unmet.
-		scope := effective
-		if !e.Enabled {
-			scope = reg
-		}
 		for _, raw := range c.Inputs {
 			in, err := plugin.ParseInput(raw)
 			if err != nil {
@@ -96,7 +89,10 @@ func ManualEvaluations(reg *registry.Registry, s Subject) []ManualEvaluation {
 			if in.Optional {
 				continue
 			}
-			_, found := lookup(scope, c.Provider, in, s)
+			// Against the raw registry, as ResolveInputs does at run time: a
+			// qualified key may name a package that is itself disabled while its
+			// saved value is still readable. Enablement is checked separately.
+			_, found := lookup(reg, c.Provider, in, s)
 			e.Requirements = append(e.Requirements, Requirement{Input: raw, Met: found})
 		}
 		out = append(out, e)

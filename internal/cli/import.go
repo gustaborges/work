@@ -56,7 +56,9 @@ func newImportCmd() *cobra.Command {
 					evaluations := extension.ManualEvaluations(reg, subject)
 					id := selected.QualifiedName()
 					// An importer with unmet inputs is not reviewed: running it
-					// reports exactly what is missing.
+					// reports exactly what is missing. This is safe only because
+					// Eligible agrees with the input check ImportOne performs
+					// before executing anything (see TestManualEvaluationsAgreeWithRuntime).
 					if slices.ContainsFunc(evaluations, func(e extension.ManualEvaluation) bool {
 						return e.Component.QualifiedName() == id && e.Eligible()
 					}) {

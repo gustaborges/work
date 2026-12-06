@@ -112,3 +112,52 @@ func TestManualEvaluationsResolveADisabledProvidersOwnPrivateKeys(t *testing.T) 
 		t.Fatal(got)
 	}
 }
+
+// The named interactive import skips its review when the evaluation says an
+// input is unmet and relies on ImportOne to refuse it. That is only sound while
+// the two read inputs the same way.
+func TestManualEvaluationsAgreeWithRuntime(t *testing.T) {
+	publisher, consumer := prov("publisher", "m"), prov("consumer", "m")
+	saved := map[string]any{semconv.StorageKey(publisher, idAlpha, "saved"): "v"}
+	cases := []struct {
+		name             string
+		input            string
+		publisherEnabled bool
+		consumerEnabled  bool
+		meta             map[string]any
+	}{
+		{"qualified key of an enabled publisher", "meta:plugin.publisher@m.saved", true, true, saved},
+		{"qualified key of a disabled publisher", "meta:plugin.publisher@m.saved", false, true, saved},
+		{"qualified key never saved", "meta:plugin.publisher@m.saved", false, true, nil},
+		{"qualified key of a disabled importer", "meta:plugin.publisher@m.saved", true, false, saved},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := registry.Component{Provider: consumer, Name: "importer", Role: plugin.RoleImporter, Entrypoint: "e",
+				Inputs: []string{tc.input}, Manual: &plugin.Manual{DisplayName: "Consumer"}}
+			reg := registry.New()
+			reg.UpsertPackage(registered(publisher, idAlpha))
+			reg.UpsertPackage(registered(consumer, idBeta))
+			reg.Components = append(reg.Components, c)
+			installfx.SetPackageEnabled(reg, "publisher", tc.publisherEnabled)
+			installfx.SetPackageEnabled(reg, "consumer", tc.consumerEnabled)
+			s := subject("new", nil, tc.meta)
+
+			evals := ManualEvaluations(reg, s)
+			if len(evals) != 1 {
+				t.Fatal(evals)
+			}
+			candidate := len(ManualCandidates(reg, plugin.RoleImporter, s)) == 1
+			if evals[0].Eligible() != candidate {
+				t.Fatalf("Eligible() = %v, but ManualCandidates lists it: %v", evals[0].Eligible(), candidate)
+			}
+			_, missing, err := ResolveInputs(reg, c.Provider, c.Inputs, s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.consumerEnabled && evals[0].Eligible() != (len(missing) == 0) {
+				t.Fatalf("Eligible() = %v, but ResolveInputs misses %v", evals[0].Eligible(), missing)
+			}
+		})
+	}
+}
