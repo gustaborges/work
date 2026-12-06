@@ -23,6 +23,9 @@ func newConventionCmd() *cobra.Command {
 	return cmd
 }
 func runConventionHub(cmd *cobra.Command) error {
+	if _, err := resolveContext(cmd.Context(), ""); err != nil {
+		return err
+	}
 	home, snapshot, err := loadConventionContext(cmd.Context())
 	if err != nil {
 		return err

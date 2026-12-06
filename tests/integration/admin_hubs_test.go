@@ -113,11 +113,11 @@ func TestAdminHubEmptyNavigationCancellationAndViewport(t *testing.T) {
 				env = append(env, "TERM="+term, "NO_COLOR=1")
 				before := adminTree(t, home)
 				c := newConsoleSize(t, pty.Winsize{Rows: 24, Cols: 80}, bin, env, surface.name)
-				// Convention needs a repository working directory.
+				// Convention needs a valid enclosing Work and Git checkout.
 				if surface.name == "convention" {
 					_ = c.cmd.Process.Kill()
 					_ = c.wait()
-					c = newConsoleIn(t, dir, bin, env, surface.name)
+					c = newConsoleIn(t, conventionWorktree(t, dir, "in-progress"), bin, env, surface.name)
 				}
 				c.expect(surface.title)
 				_ = pty.Setsize(c.f, &pty.Winsize{Rows: 50, Cols: 120})
@@ -241,7 +241,7 @@ func TestAdminHubEmptyBackAndIdentitySafety(t *testing.T) {
 	c.expect("No plugins installed")
 	managerScreen(c, "Installed (0)", "Esc close")
 	managerExit(c)
-	c = newConsoleIn(t, repo, bin, env, "convention")
+	c = newConsoleIn(t, conventionWorktree(t, repo, "in-progress"), bin, env, "convention")
 	managerScreen(c, "https://example.test/project", "No available conventions", "Esc exit")
 	c.send("\x1b")
 	if code := c.wait(); code != 0 {
@@ -283,7 +283,7 @@ func TestAdminHubReadResultsRemainVisibleUntilBack(t *testing.T) {
 	if code := c.wait(); code != 0 {
 		t.Fatal(code, c.screen())
 	}
-	c = newConsoleIn(t, repo, bin, env, "convention")
+	c = newConsoleIn(t, conventionWorktree(t, repo, "in-progress"), bin, env, "convention")
 	managerScreen(c, "Branch convention", "Current", "Enter details")
 	c.send("\r")
 	managerScreen(c, "admin-suite@visible/admin-team", "Current convention", "Source")

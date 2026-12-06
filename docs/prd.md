@@ -194,7 +194,7 @@ The repository TUI presents Repository discovery with the CLI settings subtitle 
 * **FR-19.** The user must be able to check and explicitly apply updates to selected plugins or all eligible plugins, applying the exact reviewed candidate. Versions are opaque; only a different version offers an update. Ordinary Work commands never check updates automatically.
 * **FR-20.** The user must be able to remove selected installed plugins without removing their marketplace or siblings, preserving existing Works and remembered convention choices.
 * **FR-21.** Marketplace names must be unique among registered sources and plugin names unique within a marketplace. Conflicting marketplace provenance must fail without overwrite or silent rename; homonymous plugins from distinct marketplaces must be independently usable.
-* **FR-25.** The user must be able to inspect and change the remembered branch convention from any clone of the repository.
+* **FR-25.** The user must be able to inspect and change the remembered branch convention through direct commands from any clone of the repository. The interactive `work convention` hub requires a valid enclosing Work and must fail before opening the terminal interface when no Work is found or its saved state is invalid.
 
 ### Marketplace distribution
 

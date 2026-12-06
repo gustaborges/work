@@ -11,10 +11,13 @@ This is the first genuinely interactive hub this codebase ships.
 
 ## Repository identity resolution (shared by every subcommand and the hub)
 
-Every form below first discovers the git repository rooted at (or above) the
+Direct `show` and `set` work from any clone without an enclosing Work. The
+interactive hub first checks for a valid enclosing Work as described below,
+then every form discovers the git repository rooted at (or above) the
 current working directory (`gitx.DiscoverRepoRoot`, `git rev-parse
 --show-toplevel`) and computes its identity key (ADR-0011, three layers —
-`data-model.md` §9). Outside a git repository, every form fails identically:
+`data-model.md` §9). Outside a git repository, direct commands (and the hub
+after successful Work membership validation) fail with:
 
 ```text
 error: usage: not inside a git repository; run from any clone
@@ -88,6 +91,14 @@ work: convention set to <name>
 
 ### Interactive terminal
 
+After argument, flag, and noninteractive usage checks, first require a valid
+enclosing Work via read-only canonical snapshot discovery, before administration
+reads, Git validation, or terminal initialization. Worktree, nested, and symlinked
+directory paths are supported, without an active-only restriction. No Work gives
+`target-not-found` (exit 21): “No Work found for the current directory.”
+An invalid enclosing snapshot retains `snapshot-unreadable` (exit 25). Both
+failures leave state untouched and never initialize the terminal interface.
+
 Opens a `present.Wizard` hub:
 
 1. A read-only line showing the current choice (or "not set").
@@ -127,5 +138,5 @@ error: usage: run `work convention show` or `work convention set <convention>`; 
 | set, unknown | `work convention set nope` | exit 38, nothing persisted |
 | set, ok | `work convention set gitflow` (enabled) | exit 0; `show` from any clone now reports it |
 | outside a repo | any subcommand run from a non-git directory | exit 2, no hub, no crash |
-| hub, interactive | `work convention` (PTY, inside a repo with 2+ conventions) | shows current choice; change persists; equivalent command receipt shown |
+| hub, interactive | `work convention` (PTY, inside a valid Work checkout with 2+ conventions) | shows current choice; change persists; equivalent command receipt shown |
 | hub, non-interactive | `work convention` (no TTY) | exit 2, no selector opened |
