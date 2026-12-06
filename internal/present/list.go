@@ -1,25 +1,38 @@
 package present
 
-import (
-	"strings"
+import "strings"
 
-	"github.com/gustaborges/work/internal/present/theme"
-)
-
-// writeRow renders one option row (one or two lines from Row) into b: the
-// primary line takes the Primary token when focused (bold, plus accent when
-// colour is on) and is otherwise plain; the secondary line is always Muted, so
-// metadata never competes with identity (contracts/interaction.md §5).
-func writeRow(b *strings.Builder, th theme.Theme, lines []string, focused bool) {
-	for i, line := range lines {
-		switch {
-		case i == 0 && focused:
-			line = th.Primary.Render(line)
-		case i > 0:
-			line = th.Muted.Render(line)
+// optionRow paints name and metadata as one focused unit with fixed slots.
+func (m baseFrame) optionRow(spec RowSpec) []string {
+	lead := []styledSegment{m.marker(spec.Focused)}
+	if spec.Checkable {
+		box, style := "[ ] ", m.th.Muted
+		if spec.Checked {
+			box, style = "[x] ", m.th.Primary
 		}
-		b.WriteString(line + "\n")
+		lead = append(lead, styledSegment{box, style})
 	}
+	indent := MarkerSlot
+	if spec.Checkable {
+		indent += CheckboxSlot
+	}
+	lead = append(lead, styledSegment{TruncTail(spec.Primary, max(1, m.w-indent)), m.titleStyle(spec.Focused)})
+	out := []string{m.line(spec.Focused, lead...)}
+	if spec.Secondary != "" {
+		out = append(out, m.line(spec.Focused, styledSegment{strings.Repeat(" ", indent), m.th.Text}, styledSegment{TruncTail(spec.Secondary, max(1, m.w-indent)), m.th.Muted}))
+	}
+	return out
+}
+
+func optionHeights[T any](opts []Option[T], visible []int) []int {
+	out := make([]int, len(visible))
+	for i, idx := range visible {
+		out[i] = 1
+		if opts[idx].Secondary != "" {
+			out[i]++
+		}
+	}
+	return out
 }
 
 // Option is one selectable value. present sees only the presentation strings and
@@ -65,8 +78,7 @@ func matchesFilter[T any](o Option[T], needle string) bool {
 	return strings.Contains(hay, strings.ToLower(needle))
 }
 
-// anySecondary reports whether any option carries a secondary line, so the list
-// can reserve two rows per option and keep a stable frame height.
+// anySecondary reports whether the collection needs multiline spacing.
 func anySecondary[T any](opts []Option[T]) bool {
 	for _, o := range opts {
 		if o.Secondary != "" {

@@ -81,7 +81,7 @@ func feed(m stepModel, msgs ...tea.Msg) (stepModel, tea.Cmd) {
 }
 
 // stepBody renders a step's own content at an 80×24 interior — the frame the
-// wizard would compose it into, minus the shared rule/title/receipts.
+// wizard would compose it into, minus the shared title/receipts.
 func stepBody(m stepModel) string { return m.body(80, 24) }
 
 // clampedFrame renders a step body at w×h bounded to the viewport the way

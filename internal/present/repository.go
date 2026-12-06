@@ -386,14 +386,14 @@ func (m *repositoryModel) View() tea.View {
 	p.cursor = min(p.cursor, max(0, len(rows)-1))
 	title := "Repository discovery"
 	content := []string{}
-	footer := "↑ ↓ move  Enter select  ← → sections  Esc exit"
+	hints := []keyHint{{key: "↑ ↓", label: "move"}, {key: "Enter", label: "select"}, {key: "← →", label: "sections"}, {key: "Esc", label: "exit"}}
 	var focusedLocator RepositoryLocator
 	var addable []RepositoryLocator
 	switch p.kind {
 	case "root":
 		if m.tab == 0 {
 			content = append(content, "Configured locators can use these directories to find clones.")
-			footer = "↑ ↓ move  Enter select  a add  d remove  ← → sections  Esc exit"
+			hints = []keyHint{{key: "↑ ↓", label: "move"}, {key: "Enter", label: "select"}, {key: "a", label: "add"}, {key: "d", label: "remove"}, {key: "← →", label: "sections"}, {key: "Esc", label: "exit"}}
 		}
 		if m.tab == 1 {
 			content = append(content, "Locators are tried in the order shown.")
@@ -401,7 +401,7 @@ func (m *repositoryModel) View() tea.View {
 	case "form":
 		title = "Add a search root"
 		content = []string{"Directory", TruncMiddle(p.input, max(1, m.w-1)) + "█"}
-		footer = "Enter add  Esc back"
+		hints = []keyHint{{key: "Enter", label: "add"}, {key: "Ctrl+U", label: "clear"}, {key: "Esc", label: "back"}}
 	case "edit":
 		title = "Edit search order"
 		if len(m.draft) > 0 {
@@ -411,10 +411,10 @@ func (m *repositoryModel) View() tea.View {
 		if runtime.GOOS == "darwin" {
 			modifier = "Option"
 		}
-		footer = "↑ ↓ move  " + modifier + "+↑ ↓ reorder  a add  d remove  Enter review  Esc back"
+		hints = []keyHint{{key: "↑ ↓", label: "move"}, {key: modifier + "+↑ ↓", label: "reorder"}, {key: "a", label: "add"}, {key: "d", label: "remove"}, {key: "Enter", label: "review"}, {key: "Esc", label: "back"}}
 	case "add":
 		title = "Add to search order"
-		footer = "↑ ↓ move  Enter select  Esc back"
+		hints = []keyHint{{key: "↑ ↓", label: "move"}, {key: "Enter", label: "select"}, {key: "Esc", label: "back"}}
 		addable = m.addableLocators()
 		if len(addable) > 0 {
 			focusedLocator = addable[p.cursor]
@@ -422,7 +422,7 @@ func (m *repositoryModel) View() tea.View {
 	case "remove":
 		title = "Remove this search root?"
 		content = []string{p.ref, "Repository searches will stop using this directory. Its files stay in place."}
-		footer = "↑ ↓ move  Enter choose  PgUp/PgDn scroll  Esc back"
+		hints = []keyHint{{key: "↑ ↓", label: "move"}, {key: "Enter", label: "choose"}, {key: "PgUp/PgDn", label: "scroll"}, {key: "Esc", label: "back"}}
 	case "review":
 		title = "Apply this search order?"
 		for i, ref := range m.draft {
@@ -431,7 +431,7 @@ func (m *repositoryModel) View() tea.View {
 		if len(content) == 0 {
 			content = []string{"No locators will be tried."}
 		}
-		footer = "↑ ↓ move  Enter choose  PgUp/PgDn scroll  Esc back"
+		hints = []keyHint{{key: "↑ ↓", label: "move"}, {key: "Enter", label: "choose"}, {key: "PgUp/PgDn", label: "scroll"}, {key: "Esc", label: "back"}}
 	case "details":
 		l := m.locator(p.ref)
 		title = l.Name
@@ -448,31 +448,36 @@ func (m *repositoryModel) View() tea.View {
 		}
 		content = append(content, propertyLines([]CatalogProperty{{"Locator", l.Ref}, {"Plugin", plugin}, {"Marketplace", marketplace}, {"Source", source}, {"Search order", position}}, m.w)...)
 		content = append(content, "", "To disable this locator, disable its plugin.")
-		footer = "PgUp/PgDn scroll  Esc back"
+		hints = []keyHint{{key: "PgUp/PgDn", label: "scroll"}, {key: "Esc", label: "back"}}
 	}
 	if focusedLocator.Ref != "" &&
 		DisplayWidth(focusedLocator.Ref) > m.w-MarkerSlot-DisplayWidth(fmt.Sprintf("%d. ", p.cursor+1)) &&
 		m.hasLocatorNameCollision(focusedLocator) {
 		// Keep the full identity readable when a one-line row truncates it.
 		content = append(content, focusedLocator.Ref)
-		footer += "  PgUp/PgDn scroll"
+		hints = append(hints, keyHint{key: "PgUp/PgDn", label: "scroll"})
 	}
-	lines := []string{m.th.Primary.Render(title)}
-	if p.kind != "form" {
-		lines = append(lines, m.th.Muted.Render("CLI settings"))
+	scope := "CLI settings"
+	if p.kind == "form" {
+		scope = ""
 	}
-	lines = append(lines, "")
+	lines := m.header(title, scope)
 	if p.kind == "root" {
 		tabs := []string{"Search roots", "Search order", "Locators"}
 		for i, t := range tabs {
 			if i == m.tab {
 				tabs[i] = m.th.Primary.Render("[" + t + "]")
+			} else {
+				tabs[i] = m.th.Muted.Render(t)
 			}
 		}
-		lines = append(lines, strings.Join(tabs, "  "), "")
+		lines = append(lines, strings.Join(tabs, "  "))
+		lines = append(lines, m.spacer()...)
 	}
-	// Reserve the footer and status before giving the body any terminal rows.
-	help := strings.Split(Wrap(footer, m.w), "\n")
+	if m.busy {
+		hints = nil
+	}
+	help := m.footer(hints)
 	status := m.notice
 	if m.problem != "" {
 		status = m.problem
@@ -480,70 +485,90 @@ func (m *repositoryModel) View() tea.View {
 	if m.busy {
 		status = "Working…"
 	}
-	budget := max(1, m.h-len(lines)-len(help)-2)
+	statusLines := []string{}
+	if status != "" {
+		style := m.th.Success
+		if m.problem != "" {
+			style = m.th.Danger
+		}
+		if m.busy {
+			style = m.th.Muted
+		}
+		wrapped := strings.Split(ansi.Wrap(status, max(1, m.w), ""), "\n")
+		for _, line := range wrapped[:min(2, len(wrapped))] {
+			statusLines = append(statusLines, style.Render(line))
+		}
+	}
+	budget := max(1, m.h-len(lines)-len(help)-len(statusLines))
 	body := []string{}
 	for _, c := range content {
-		body = append(body, strings.Split(ansi.Wrap(c, m.w, ""), "\n")...)
+		body = append(body, strings.Split(ansi.Wrap(c, max(1, m.w), ""), "\n")...)
 	}
 	if len(rows) > 0 {
-		bodyLimit := max(0, budget-3)
-		if len(body) > bodyLimit {
-			p.bodyOffset = min(p.bodyOffset, len(body)-bodyLimit)
-			body = body[p.bodyOffset:min(len(body), p.bodyOffset+bodyLimit)]
-		}
-		rowHeight := 1
-		if (p.kind == "root" && m.tab == 2) || p.kind == "add" {
-			rowHeight = 2
-		}
-		available := max(1, (budget-len(body)-1)/rowHeight)
-		if p.cursor < p.offset {
-			p.offset = p.cursor
-		}
-		if p.cursor >= p.offset+available {
-			p.offset = p.cursor - available + 1
-		}
-		p.offset = min(p.offset, max(0, len(rows)-available))
-		end := min(len(rows), p.offset+available)
-		for i := p.offset; i < end; i++ {
-			row := Row(RowSpec{Width: m.w, Focused: i == p.cursor, Primary: rows[i]})[0]
-			if i == p.cursor {
-				row = m.th.Primary.Render(row)
+		multiline := (p.kind == "root" && m.tab == 2) || p.kind == "add"
+		heights := make([]int, len(rows))
+		for i := range heights {
+			heights[i] = 1
+			if multiline {
+				heights[i] = 2
 			}
-			body = append(body, row)
-			if rowHeight == 2 {
+		}
+		// Prose scrolls independently, leaving a complete focused entry and count.
+		reserved := heights[p.cursor] + 1
+		if p.kind == "review" || p.kind == "remove" {
+			reserved = len(rows)
+		}
+		limit := max(0, budget-reserved)
+		p.bodyOffset = max(0, min(p.bodyOffset, max(0, len(body)-limit)))
+		body = body[p.bodyOffset:min(len(body), p.bodyOffset+limit)]
+		countHeight := 1
+		if p.kind == "review" || p.kind == "remove" {
+			countHeight = 0
+		}
+		first, end := entryWindow(heights, p.cursor, p.offset, max(1, budget-len(body)-countHeight), m.entryGap(multiline))
+		p.offset = first
+		for i := first; i < end; i++ {
+			if i > first && m.entryGap(multiline) > 0 {
+				body = append(body, "")
+			}
+			secondary := ""
+			if multiline {
 				ref := ""
 				if p.kind == "root" {
 					ref = m.data.Locators[i].Ref
 				} else {
 					ref = addable[i].Ref
 				}
-				body = append(body, m.th.Muted.Render("  "+TruncTail(m.locator(ref).Description, max(0, m.w-2))))
+				secondary = m.locator(ref).Description
+				if secondary == "" {
+					secondary = " "
+				}
 			}
+			body = append(body, m.optionRow(RowSpec{Width: m.w, Focused: i == p.cursor, Primary: rows[i], Secondary: secondary})...)
 		}
-		if end < len(rows) || p.offset > 0 {
-			body = append(body, m.th.Muted.Render(fmt.Sprintf("%d–%d of %d", p.offset+1, end, len(rows))))
+		if first > 0 || end < len(rows) {
+			body = append(body, m.th.Muted.Render(fmt.Sprintf("%d–%d of %d", first+1, end, len(rows))))
 		}
-	} else if p.kind == "add" {
-		body = append(body, "Every available locator is already in the search order.")
-	} else if p.kind == "edit" {
-		body = append(body, "No locators in the search order.")
-	} else if p.kind == "root" && m.tab == 2 {
-		body = append(body, "No locators available. Enable a plugin that provides one.")
-	}
-	if len(body) > budget {
-		p.bodyOffset = min(p.bodyOffset, len(body)-budget)
-		body = body[p.bodyOffset:min(len(body), p.bodyOffset+budget)]
+	} else {
+		if p.kind == "add" {
+			body = append(body, "Every available locator is already in the search order.")
+		}
+		if p.kind == "edit" {
+			body = append(body, "No locators in the search order.")
+		}
+		if p.kind == "root" && m.tab == 2 {
+			body = append(body, "No locators available. Enable a plugin that provides one.")
+		}
+		if len(body) > budget {
+			p.bodyOffset = max(0, min(p.bodyOffset, len(body)-budget))
+			body = body[p.bodyOffset:min(len(body), p.bodyOffset+budget)]
+		}
 	}
 	lines = append(lines, body...)
-	for len(lines) < m.h-len(help)-2 {
+	for len(lines) < m.h-len(help)-len(statusLines) {
 		lines = append(lines, "")
 	}
-	if m.problem != "" {
-		lines = append(lines, m.th.Danger.Render(TruncTail(status, m.w)))
-	} else {
-		lines = append(lines, m.th.Success.Render(TruncTail(status, m.w)))
-	}
-	lines = append(lines, "")
+	lines = append(lines, statusLines...)
 	lines = append(lines, help...)
 	v := m.clamp(strings.Join(lines, "\n"))
 	v.AltScreen = true

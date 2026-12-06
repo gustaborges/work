@@ -96,7 +96,7 @@ func ConfirmStep(key string, build func(Answers) (ConfirmSpec, error)) Step {
 
 // WizardSpec describes a full-screen multi-step interview.
 type WizardSpec struct {
-	// Title is shown under the top rule in the Primary token (e.g. "Start a
+	// Title is shown in the Primary token (e.g. "Start a
 	// Work"). Optional.
 	Title string
 	// Initial seeds Answers with values later build closures may read (values
@@ -107,7 +107,7 @@ type WizardSpec struct {
 }
 
 // wizard is the single Bubble Tea program that drives one WizardSpec as a
-// full-screen alternate-buffer app: a Primary rule across the top, the wizard
+// full-screen alternate-buffer app: the wizard
 // title, the trail of accepted-step receipts, and the current step's body. A
 // full clear+repaint every frame makes the inline renderer's resize/back-nav
 // ghosting impossible (ADR-0021).
@@ -156,7 +156,9 @@ func (m wizard) Init() tea.Cmd {
 // terminal background colour.
 func (m wizard) inheritFrame() wizard {
 	if cur, ok := m.cur.(frameAwareStep); ok {
-		m.cur = cur.withFrame(m.baseFrame)
+		f := m.baseFrame
+		f.screenHeight, f.interior = m.h, true
+		m.cur = cur.withFrame(f)
 	}
 	return m
 }
@@ -170,6 +172,7 @@ func (m wizard) prime() (wizard, tea.Cmd) {
 		return m, nil
 	}
 	var cmd tea.Cmd
+	m = m.inheritFrame()
 	m.cur, cmd = m.cur.Update(m.sizeMsg())
 	return m, cmd
 }
@@ -212,6 +215,7 @@ func (m wizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		var cmd tea.Cmd
+		m = m.inheritFrame()
 		m.cur, cmd = m.cur.Update(m.sizeMsg())
 		return m, cmd
 	case tea.BackgroundColorMsg:
@@ -262,29 +266,15 @@ func (m wizard) View() tea.View {
 		return v
 	}
 
+	m = m.inheritFrame()
 	var b strings.Builder
-	b.WriteString(m.rule() + "\n")
 	if m.spec.Title != "" {
 		b.WriteString(m.th.Primary.Render(m.spec.Title) + "\n")
 	}
-	b.WriteString("\n")
-	// The active control has priority over receipt history. Start with its
-	// largest possible body, then retain only the newest complete receipts that
-	// fit above it. This avoids hiding a confirmation's controls behind chrome.
-	body := m.cur.body(max(m.w, 1), max(m.h-m.baseChromeLines(), 1))
-	bodyLines := lineCount(body)
-	available := max(m.h-m.baseChromeLines()-bodyLines, 0)
-	receipts := m.visibleReceipts(available)
-	// Mixed one/two-line options can leave a partial row in the budget. Keep
-	// history only when it leaves the active control's contents intact, including
-	// its last option and help. This also keeps input/scroll geometry consistent.
-	for len(receipts) > 0 {
-		interior := max(m.h-m.baseChromeLines()-receiptLines(receipts), 1)
-		if m.cur.body(max(m.w, 1), interior) == body {
-			break
-		}
-		receipts = receipts[1:]
+	if m.spec.Title != "" && len(m.spacer()) > 0 {
+		b.WriteString("\n")
 	}
+	receipts := m.stepReceipts()
 	for _, r := range receipts {
 		b.WriteString(r)
 	}
@@ -293,6 +283,13 @@ func (m wizard) View() tea.View {
 
 	v := m.clamp(b.String())
 	v.AltScreen = true
+	if cur, ok := m.cur.(frameAwareStep); ok {
+		f := m.baseFrame
+		f.h = max(m.h-chrome, 1)
+		f.screenHeight = m.h
+		f.interior = true
+		m.cur = cur.withFrame(f)
+	}
 	if pos, ok := m.cur.cursorPos(); ok {
 		v.Cursor = tea.NewCursor(pos.X, chrome+pos.Y)
 	}
@@ -300,16 +297,16 @@ func (m wizard) View() tea.View {
 }
 
 // chromeLines is how many lines the wizard paints before the current step's
-// body: the rule, the optional title, one blank line, and every receipt line
+// body: the optional title, responsive spacing, and every receipt line
 // (each receipt string ends with its own blank separator).
 func (m wizard) chromeLines() int {
-	return m.baseChromeLines() + receiptLines(m.receipts)
+	return m.baseChromeLines() + receiptLines(m.stepReceipts())
 }
 
 func (m wizard) baseChromeLines() int {
-	n := 2 // rule + blank
+	n := 0
 	if m.spec.Title != "" {
-		n++
+		n = 1 + len(m.spacer())
 	}
 	return n
 }
@@ -329,17 +326,56 @@ func lineCount(s string) int {
 	return strings.Count(s, "\n") + 1
 }
 
+// stepReceipts is shared by rendering and Update geometry. Hidden history
+// must not shrink the control's viewport or change its scrolling behavior.
+func (m wizard) stepReceipts() []string {
+	if m.cur == nil {
+		return nil
+	}
+	// The active control has priority over receipt history. Start with its
+	// largest possible body, then retain only the newest complete receipts that
+	// fit above it. This avoids hiding a confirmation's controls behind chrome.
+	body := m.cur.body(max(m.w, 1), max(m.h-m.baseChromeLines(), 1))
+	bodyLines := lineCount(body)
+	available := max(m.h-m.baseChromeLines()-bodyLines, 0)
+	receipts := m.visibleReceipts(available)
+	// Mixed one/two-line options can leave a partial row in the budget. Keep
+	// history only when it leaves the active control's contents intact, including
+	// its last option and help. This also keeps input/scroll geometry consistent.
+	for len(receipts) > 0 {
+		interior := max(m.h-m.baseChromeLines()-receiptLines(receipts), 1)
+		if m.cur.body(max(m.w, 1), interior) == body {
+			break
+		}
+		receipts = receipts[1:]
+	}
+	return receipts
+}
+
 func (m wizard) visibleReceipts(available int) []string {
-	start := len(m.receipts)
+	receipts := m.liveReceipts()
+	start := len(receipts)
 	for start > 0 {
-		n := strings.Count(m.receipts[start-1], "\n")
+		n := strings.Count(receipts[start-1], "\n")
 		if n > available {
 			break
 		}
 		available -= n
 		start--
 	}
-	return m.receipts[start:]
+	return receipts[start:]
+}
+
+// Keep durable receipts intact; only live spacing responds to a small screen.
+func (m wizard) liveReceipts() []string {
+	if m.terminalHeight() >= compactHeight {
+		return m.receipts
+	}
+	out := make([]string, len(m.receipts))
+	for i, r := range m.receipts {
+		out[i] = strings.TrimRight(r, "\n") + "\n"
+	}
+	return out
 }
 
 // sizeMsg is the window size the current step should lay out against: the

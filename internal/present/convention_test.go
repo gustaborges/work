@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/gustaborges/work/internal/present/theme"
 )
 
@@ -108,7 +109,7 @@ func TestConventionLiteralPatternsAndViewport(t *testing.T) {
 		}
 		for _, view := range []string{picker, m.View().Content} {
 			assertConventionBounds(t, view, m.w, m.h)
-			if !strings.Contains(view, "Esc exit") || strings.Contains(view, "feature/{slug}") {
+			if !strings.Contains(ansi.Strip(view), "Esc exit") || strings.Contains(view, "feature/{slug}") {
 				t.Fatal(view)
 			}
 		}
@@ -178,7 +179,7 @@ func TestConventionThemeAndLongCurrent(t *testing.T) {
 			m.th = theme.New(theme.Capability{ColorEnabled: color, Profile: colorprofile.ANSI256}, dark)
 			m.spec.Options[0].Name = strings.Repeat("long", 40)
 			view := m.View().Content
-			if !strings.Contains(view, "Current") || !strings.Contains(view, "Esc exit") {
+			if !strings.Contains(view, "Current") || !strings.Contains(ansi.Strip(view), "Esc exit") {
 				t.Fatal(view)
 			}
 			if !color && strings.Contains(view, "\x1b[") {
