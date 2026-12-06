@@ -14,7 +14,7 @@ Non-interactive use requires an Importer argument and never opens a selector. Ex
 
 ## Manual eligibility and inputs
 
-The component must be enabled, have role importer, declare manual availability and have all required inputs present. Event subscriptions and Starter filters are ignored for this activation. ## Picker (ADR-0033)
+The component must be enabled, have role importer, declare manual availability and have all required inputs present. Event subscriptions and Starter filters are ignored for this activation. ## Picker (ADR-0037)
 
 Title **Import context**, scope `Work · <slug or branch>`. The list holds every installed manual Importer, including those of disabled packages: eligible ones first, then unavailable ones, each group sorted by qualified identity. Rows show the manual display name; the qualified identity is added only when display names collide, and is always on the details page. The reserved preview line shows the description, or for an unavailable row `Plugin disabled` or `Missing required input: <declaration>`.
 

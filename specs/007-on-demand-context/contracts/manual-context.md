@@ -8,7 +8,7 @@ Add optional package `enabled` to `registry.json`; omitted/null means true. Inst
 
 Expose raw installed lookups separately from effective catalogs. Starter resolution/fallback, Locator execution, automatic/manual extension activation and convention availability consume effective state. Administration/inventory, install collision checks and bootstrap integrity consume raw records as appropriate. Disabled Locators retain their policy references and appear unavailable. Do not seed policy, reinstall a disabled package, or silently alter precedence because an effective query found nothing. F7 owns the eventual enable/disable API and dependency checks.
 
-Manual choices use `manual.display_name` and optional description. Linker choices show the qualified provider identity in the row; the Importer picker shows it on details, and in the row only to separate equal display names (ADR-0033). Sort choices bytewise by `alias/name` (the Importer picker lists unavailable entries last); install order has no selection significance.
+Manual choices use `manual.display_name` and optional description. Linker choices show the qualified provider identity in the row; the Importer picker shows it on details, and in the row only to separate equal display names (ADR-0037). Sort choices bytewise by `alias/name` (the Importer picker lists unavailable entries last); install order has no selection significance.
 
 ## 2. Shared application interfaces
 

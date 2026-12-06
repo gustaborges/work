@@ -27,7 +27,7 @@ work archive [WORK...] [--yes] [--force-dirty]
 
 ## Interactive flow (stdin AND stdout are TTYs, without `--yes`)
 
-One full-screen picker holds selection, details and review (ADR-0033). Nothing is
+One full-screen picker holds selection, details and review (ADR-0037). Nothing is
 mutated until it closes with an accepted review.
 
 1. **List** — `projection.ListActive()`. Empty → `note: no active Works to archive` on
