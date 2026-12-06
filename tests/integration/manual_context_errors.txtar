@@ -6,11 +6,11 @@ stderr '^error: usage:'
 stderr '^error: usage:'
 ! stdout .
 ! exec work link manual-suite@manual/linker secret
-stderr '^error: target-not-found:.*enter a Work'
+stderr '^error: target-not-found: No Work found for the current directory\.'
 ! stderr 'work status'
 ! stdout .
 ! exec work import manual-suite@manual/importer
-stderr '^error: target-not-found:.*enter a Work'
+stderr '^error: target-not-found: No Work found for the current directory\.'
 ! stderr 'work status'
 ! stdout .
 ! exec work status
