@@ -37,3 +37,5 @@ At start:finalized, an automatic Linker is silently skipped when its output key 
 All Linker eligibility and projected inputs are fixed before that phase starts. One Linker's output cannot enable another during the phase or suppress another initially eligible Linker for the same missing key. Importers evaluate afterward and may consume Starter-published or discovered context. Existing activation, subscription, filter and required-input checks still apply to missing-key Linkers.
 
 The Python scaffold demonstrates all four protocols without running anything during management validation. Adapt behavior and test actual invocation separately; parser acceptance alone cannot prove runtime behavior.
+
+On Unix, Work receives terminal Ctrl+C for Importer and Linker invocations that it can cancel, then stops the component and helpers in its process group. Use the supplied pipes for IPC and keep temporary Importer output under `output_dir`. Cancellation can stop a component before it runs its own cleanup.
