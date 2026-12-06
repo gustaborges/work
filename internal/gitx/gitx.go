@@ -36,8 +36,14 @@ func (e *CommandError) Error() string {
 func (e *CommandError) Unwrap() error { return e.Err }
 
 // run executes `git <args...>` and returns trimmed stdout.
-func run(args ...string) (string, error) {
+func run(args ...string) (string, error) { return runEnv(nil, args...) }
+
+// runEnv is run with extra KEY=VALUE entries added to git's environment.
+func runEnv(env []string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
+	if len(env) > 0 {
+		cmd.Env = append(cmd.Environ(), env...)
+	}
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb
@@ -340,6 +346,19 @@ func (r Repo) StatusPorcelain() (string, error) {
 // output (research R7). An untracked-only tree is dirty.
 func (r Repo) IsDirty() (bool, error) {
 	out, err := r.StatusPorcelain()
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(out) != "", nil
+}
+
+// IsDirtyReadOnly is IsDirty for scans that must leave the repository exactly
+// as found. Plain `git status` may refresh and rewrite the index's stat cache;
+// GIT_OPTIONAL_LOCKS=0 stops that. The variable rather than --no-optional-locks
+// because git older than 2.15 ignores the variable but rejects the flag, and a
+// failed scan would be read as a clean worktree.
+func (r Repo) IsDirtyReadOnly() (bool, error) {
+	out, err := runEnv([]string{"GIT_OPTIONAL_LOCKS=0"}, "-C", r.Dir, "status", "--porcelain")
 	if err != nil {
 		return false, err
 	}

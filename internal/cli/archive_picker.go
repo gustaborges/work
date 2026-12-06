@@ -151,7 +151,8 @@ const dirtyCheckLimit = 8
 
 // dirtyArchiveRows returns, in order, the rows whose worktree has uncommitted
 // or untracked changes. A worktree that cannot be inspected counts as clean;
-// archiving checks it again under the Work lock.
+// archiving checks it again under the Work lock. The scan covers Works the user
+// may never select, so it must not write to their repositories.
 func dirtyArchiveRows(rows []worklist.WorkRow) []worklist.WorkRow {
 	flags := make([]bool, len(rows))
 	slots := make(chan struct{}, dirtyCheckLimit)
@@ -163,7 +164,7 @@ func dirtyArchiveRows(rows []worklist.WorkRow) []worklist.WorkRow {
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			d, err := gitx.Open(r.WorktreePath).IsDirty()
+			d, err := gitx.Open(r.WorktreePath).IsDirtyReadOnly()
 			flags[i] = err == nil && d
 		})
 	}
