@@ -1,4 +1,4 @@
-# ADR-0032: Repository discovery and plugin disable lifecycle
+# ADR-0036: Repository discovery and plugin disable lifecycle
 
 **Status:** Accepted
 

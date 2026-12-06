@@ -1,6 +1,6 @@
 # ADR-0015: Ordered Local Policy of Repository Locators
 
-**Status:** Superseded by ADR-0032 (plugin disable lifecycle; other policy decisions retained)
+**Status:** Superseded by ADR-0036 (plugin disable lifecycle; other policy decisions retained)
 
 **Date:** 2026-08-31
 

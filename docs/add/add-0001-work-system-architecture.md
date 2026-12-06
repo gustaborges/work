@@ -328,7 +328,7 @@ The global configuration keeps the declarative policy and the search roots separ
 }
 ```
 
-`work repository` provides a TUI for the same operations as the direct commands. `work repository policy list` shows the effective sequence, including unavailable references; `policy add`, `remove`, `move`, and `replace` modify it. `add` accepts optional positioning with `--before` or `--after`; `move` requires exactly one of them; `replace` replaces the full sequence. `work repository locator list` shows all installed Locators and their state. `work repository root list`, `add`, `remove`, and `replace` manage search roots. Removing from the policy leaves the component installed and enabled, only outside the strategy; disabling is a plugin state and atomically removes the provider’s policy references; enabling does not restore them (ADR-0032).
+`work repository` provides a TUI for the same operations as the direct commands. `work repository policy list` shows the effective sequence, including unavailable references; `policy add`, `remove`, `move`, and `replace` modify it. `add` accepts optional positioning with `--before` or `--after`; `move` requires exactly one of them; `replace` replaces the full sequence. `work repository locator list` shows all installed Locators and their state. `work repository root list`, `add`, `remove`, and `replace` manage search roots. Removing from the policy leaves the component installed and enabled, only outside the strategy; disabling is a plugin state and atomically removes the provider’s policy references; enabling does not restore them (ADR-0036).
 
 The official filesystem Locator searches only the configured roots, with depth limited by its own configuration. It does not use `workspace/in-progress` or `workspace/archived` as a repository catalog. It may use `name`, `query`, and `git_fetch_urls`, returns all matches, and does not depend on an external service.
 
@@ -505,4 +505,24 @@ work convention set <CONVENTION>
 
 Read commands (`status`, `list`, `show`, and `plugin update --check`) accept `--json` and are pure. `--yes` confirms already determined impacts; it never chooses targets or values. There are no official aliases. The source of every plugin is explicitly chosen by the user and the installed reference is pinned; formal signing is deferred according to ADR-0008. ADR-0025 replaces the plugin grammar; ADR-0019 governs unchanged cross-cutting semantics. Plugin selectors are qualified or use an explicit marketplace flag, with no mixed forms. No compatibility selector or translation alias is part of the API.
 
-Repository discovery presentation (ADR-0021, ADR-0032; PRD FR-47): a persistent repository manager owns tab and nested-screen state, while CLI callbacks load coherent administration snapshots and apply reviewed collection changes under the existing write transaction. Disabled providers are excluded from the interactive locator inventory. Details are informational. Search-order drafts and parent focus survive child-screen navigation; accepted mutations reload data and return to the originating tab.
+Repository discovery presentation (ADR-0021, ADR-0036; PRD FR-47): a persistent repository manager owns tab and nested-screen state, while CLI callbacks load coherent administration snapshots and apply reviewed collection changes under the existing write transaction. Disabled providers are excluded from the interactive locator inventory. Details are informational. Search-order drafts and parent focus survive child-screen navigation; accepted mutations reload data and return to the originating tab.
+
+## Agent authoring skills
+
+Governing decisions: ADR-0032, ADR-0034, [ADR-0035](../adr/adr-0035-complete-skill-collection.md). Satisfies PRD FR-87–FR-91.
+
+### Components and dependencies
+
+`ai-skills` contains canonical text assets and an embedded inventory; it exposes Names/Tree/Digest. Deterministic catalog/manifest/semantic-convention/invocation descriptors originate in the domain validators/types and drive committed references and a pin. Domain packages never import the skill package, avoiding dependency cycles.
+
+`internal/skillinstall` owns destination resolution, pure inspection, portable digest/marker classification, plan/apply and filesystem-local recovery. It uses portable lock/atomic-file helpers and owns no Work administrative state. `internal/cli/skills.go` validates flags, composes the service and renders results through existing CLI conventions; it never invokes bootstrap, mutation preflight or repository discovery.
+
+## Data and flows
+
+The command adapter accepts no skill operands and resolves the complete embedded inventory for one explicit vendor and local/user scope. Local resolution captures the initial current directory; user resolution uses the vendor's user root. Before calling the writable installer, both scopes use the existing confirmation control with every skill and resolved destination; non-interactive callers require `--yes`. Force authorization remains separate. The adapter does not inspect vendor executables or require a marketplace catalog. Status bypasses confirmation and writable helpers. ADR-0035 governs this interface.
+
+See [data model](../../specs/010-agent-skills/data-model.md) for ownership/operation records and exact digest framing. [Installer contract](../../specs/010-agent-skills/contracts/skill-installation.md) defines preflight, ordered locking, stage/backup publication and recovery. [CLI contract](../../specs/010-agent-skills/contracts/cli-work-skills.md) defines scope, output and errors. Pure status observes coordination and tree identity around hashing with at most three attempts and never opens a writable helper.
+
+## Delivery verification
+
+[Guidance contract](../../specs/010-agent-skills/contracts/skill-content.md) separates parser, full discovery, selected installability and runtime behavior checks. Fault/restart/concurrency fixtures, generated-output/pin checks, three-OS matrix and actual agent dogfood realize FR-89–FR-91. This section adds no new product requirement.
