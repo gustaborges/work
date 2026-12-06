@@ -25,32 +25,6 @@ func hubRun(t *testing.T, bin string, env []string, dir string, args ...string) 
 	}
 	return string(out)
 }
-func hubExit(c *console, menu string) {
-	c.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		screen := c.screen()
-		lines := strings.Split(screen, "\n")
-		if len(lines) > 1 && lines[1] == menu && strings.Contains(screen, "↑/↓ move") {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if time.Now().After(deadline) {
-		c.t.Fatalf("hub menu did not return:\n%s", c.screen())
-	}
-	c.send("/Leave unchanged\r")
-	if code := c.wait(); code != 0 {
-		c.t.Fatal(code, c.screen())
-	}
-	c.mu.Lock()
-	raw := string(c.raw)
-	c.mu.Unlock()
-	if enters, leaves := strings.Count(raw, "\x1b[?1049h"), strings.Count(raw, "\x1b[?1049l"); enters != 1 || leaves != 1 {
-		c.t.Fatalf("hub restarted its terminal session: %d enters, %d leaves", enters, leaves)
-	}
-}
-
 func TestAdminRepositoryHubRootCorrectionAndClear(t *testing.T) {
 	bin := buildWorkBin(t)
 	env, dir, home := ptyEnv(t)
@@ -84,22 +58,6 @@ func TestAdminRepositoryHubRootCorrectionAndClear(t *testing.T) {
 	if out := hubRun(t, bin, env, dir, "repository", "root", "list", "--json"); !strings.Contains(out, `"roots": []`) {
 		t.Fatal(out)
 	}
-}
-
-// Long temporary paths can wrap at spaces, hyphens or the terminal edge.
-// Compare the current screen's text independently of those line breaks.
-func expectWrappedHubText(c *console, text string) {
-	c.t.Helper()
-	compact := func(s string) string { return strings.Join(strings.Fields(s), "") }
-	want := compact(text)
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		if strings.Contains(compact(c.screen()), want) {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	c.t.Fatalf("hub screen missing wrapped text %q:\n%s", text, c.screen())
 }
 
 func TestAdminHubEmptyNavigationCancellationAndViewport(t *testing.T) {

@@ -137,7 +137,7 @@ func (m *conventionModel) columns(name, plugin, state string) string {
 func (m *conventionModel) View() tea.View {
 	lines := []string{m.th.Primary.Render("Branch convention"), m.th.Muted.Render(TruncTail(m.spec.Repository, m.w)), ""}
 	footer := "↑ ↓ move   Enter details   Esc exit"
-	help := []string{}
+	var help []string
 	if m.review {
 		o := m.spec.Options[m.cursor]
 		lines[0] = m.th.Primary.Render(TruncTail(o.Name, m.w))
