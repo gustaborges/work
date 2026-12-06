@@ -58,7 +58,7 @@ func TestArchiveMultiSelectAndConfirm(t *testing.T) {
 	c.expect("Archive 2 Works?")
 	c.expect("keeps their saved Work context")
 	c.send("\x1b") // Esc: back to the list, selection intact
-	c.expect("Enter review 2")
+	c.expectScreen("Enter review 2")
 	c.send("\x03") // Ctrl-C: cancel the whole operation
 	if code := c.wait(); code != 20 {
 		t.Fatalf("cancelling archive exited %d, want 20", code)
