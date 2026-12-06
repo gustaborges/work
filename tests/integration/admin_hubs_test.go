@@ -55,41 +55,35 @@ func TestAdminRepositoryHubRootCorrectionAndClear(t *testing.T) {
 	bin := buildWorkBin(t)
 	env, dir, home := ptyEnv(t)
 	c := newConsoleIn(t, dir, bin, env, "repository")
-	c.expect("Repositories")
-	c.send("/Add search roots\r")
-	c.expect("Choose repository search directories")
-	c.send("/Enter directory path\r")
-	c.expect("Search root directory")
+	repositoryScreen(c, "Repository discovery")
+	c.send("\r")
+	repositoryScreen(c, "Directory")
 	c.send("/nonexistent-admin-root\r")
-	c.expect("does not exist")
+	repositoryScreen(c, "does not exist")
 	c.send("\x15" + dir + "\r")
-	expectWrappedHubText(c, "Selected: "+dir)
-	c.send("/Review selected entries\r")
-	c.expect("Review repository change")
-	c.send("y")
-	// Receipts truncate long paths; the refreshed inventory retains the full root.
-	c.expect("work: roots now ")
-	expectWrappedHubText(c, "Search roots (independent of workspace location): "+dir)
-	hubExit(c, "Repositories")
+	repositoryScreen(c, "Search root added")
+	c.send("\x1b")
+	if code := c.wait(); code != 0 {
+		t.Fatal(code, c.screen())
+	}
 	before := adminTree(t, home)
 	hubRun(t, bin, env, dir, "repository", "root", "add", dir)
 	if !reflect.DeepEqual(before, adminTree(t, home)) {
 		t.Fatal("hub/direct roots differed")
 	}
-	if strings.Contains(c.screen(), "nonexistent-admin-root") {
-		t.Fatal("rejected field survived", c.screen())
-	}
 	c = newConsoleIn(t, dir, bin, env, "repository")
-	c.expect("Repositories")
-	c.send("/Replace search roots\r")
-	c.expect("Choose repository search directories")
-	c.send("/Review selected entries\r")
-	c.expect("Review repository change")
-	c.expect("work repository root remove")
-	c.send("y")
-	c.expect("work: roots now (none)")
-	c.expect("location): (none)")
-	hubExit(c, "Repositories")
+	repositoryScreen(c, "Repository discovery")
+	c.send("\x1b[B\r")
+	repositoryScreen(c, "Remove this search root?")
+	c.send("\x1b[B\r")
+	repositoryScreen(c, "Search root removed")
+	c.send("\x1b")
+	if code := c.wait(); code != 0 {
+		t.Fatal(code, c.screen())
+	}
+	if out := hubRun(t, bin, env, dir, "repository", "root", "list", "--json"); !strings.Contains(out, `"roots": []`) {
+		t.Fatal(out)
+	}
 }
 
 // Long temporary paths can wrap at spaces, hyphens or the terminal edge.
@@ -110,7 +104,7 @@ func expectWrappedHubText(c *console, text string) {
 
 func TestAdminHubEmptyNavigationCancellationAndViewport(t *testing.T) {
 	bin := buildWorkBin(t)
-	for _, surface := range []struct{ name, title string }{{"repository", "Repositories"}, {"convention", "Convention"}} {
+	for _, surface := range []struct{ name, title string }{{"repository", "Repository discovery"}, {"convention", "Convention"}} {
 		for _, term := range []string{"xterm-256color", "dumb"} {
 			t.Run(surface.name+"/"+term, func(t *testing.T) {
 				env, dir, home := ptyEnv(t)
@@ -201,66 +195,39 @@ func TestAdminRepositoryHubPolicyOperations(t *testing.T) {
 	for _, alias := range []string{"a", "b"} {
 		installPluginFixtureIn(t, env, alias, "admin-suite")
 	}
-	hubRun(t, bin, env, dir, "plugin", "disable", "admin-suite@b")
-	for _, alias := range []string{"a", "b"} {
-		c := newConsoleIn(t, dir, bin, env, "repository")
-		c.expect("Repositories")
-		c.send("/Add policy Locator\r")
-		c.expect("Select policy Locator")
-		c.send("/admin-suite@" + alias + "/clone\r")
-		c.expect("Policy position")
-		c.send("\r")
-		c.expect("Review repository change")
-		c.send("y")
-		c.expect("work: policy now")
-		c.expect("1  admin-suite@a/clone")
-		if alias == "b" {
-			c.expect("package-disabled")
-		}
-		hubExit(c, "Repositories")
-	}
+	hubRun(t, bin, env, dir, "repository", "policy", "replace", "admin-suite@a/clone", "admin-suite@b/clone")
 	c := newConsoleIn(t, dir, bin, env, "repository")
-	c.expect("Repositories")
-	c.send("/Move policy Locator\x1b[B\r")
-	c.expect("Select policy Locator")
-	c.send("/admin-suite@b/clone\r")
-	c.expect("Policy position")
-	c.send("\r")
-	c.expect("Review repository change")
-	c.expect("--before admin-suite@a/clone")
-	c.send("y")
-	c.expect("work: policy now admin-suite@b/clone, admin-suite@a/clone")
-	c.expect("1  admin-suite@b/clone")
-	hubExit(c, "Repositories")
+	repositoryScreen(c, "Repository discovery")
+	c.send("\x1b[C\r")
+	repositoryScreen(c, "Edit search order")
+	c.send("\x1b[1;5B\r")
+	repositoryScreen(c, "Apply this search order?")
+	c.send("\x1b[B\r")
+	repositoryScreen(c, "Search order saved")
+	c.send("\x1b")
+	if code := c.wait(); code != 0 {
+		t.Fatal(code, c.screen())
+	}
 	before := adminTree(t, home)
 	hubRun(t, bin, env, dir, "repository", "policy", "replace", "admin-suite@b/clone", "admin-suite@a/clone")
 	if !reflect.DeepEqual(before, adminTree(t, home)) {
 		t.Fatal("hub/direct order differed")
 	}
 	c = newConsoleIn(t, dir, bin, env, "repository")
-	c.expect("Repositories")
-	c.send("/Replace policy order\r")
-	c.expect("Policy order")
-	c.send("/admin-suite@a/clone\r")
-	c.expect("Selected: admin-suite@a/clone")
-	c.send("/admin-suite@b/clone\r")
-	c.expect("Selected: admin-suite@a/clone, admin-suite@b/clone")
-	c.send("/Review selected entries\r")
-	c.expect("Review repository change")
-	c.send("y")
-	c.expect("work: policy now admin-suite@a/clone, admin-suite@b/clone")
-	c.expect("1  admin-suite@a/clone")
-	hubExit(c, "Repositories")
-	c = newConsoleIn(t, dir, bin, env, "repository")
-	c.expect("Repositories")
-	c.send("/Remove policy Locators\r")
-	c.expect("Remove policy entries")
-	c.send(" \x1b[B \r")
-	c.expect("Review repository change")
-	c.send("y")
-	c.expect("work: policy now (none)")
-	c.expect("(empty)")
-	hubExit(c, "Repositories")
+	repositoryScreen(c, "Repository discovery")
+	c.send("\x1b[C\r")
+	repositoryScreen(c, "Edit search order")
+	c.send("dd\r")
+	repositoryScreen(c, "No locators will be tried.")
+	c.send("\x1b[B\r")
+	repositoryScreen(c, "Search order saved")
+	c.send("\x1b")
+	if code := c.wait(); code != 0 {
+		t.Fatal(code, c.screen())
+	}
+	if out := hubRun(t, bin, env, dir, "repository", "policy", "list", "--json"); !strings.Contains(out, `"policy": []`) {
+		t.Fatal(out)
+	}
 }
 
 func TestAdminHubEmptyBackAndIdentitySafety(t *testing.T) {
@@ -299,10 +266,24 @@ func TestAdminHubReadResultsRemainVisibleUntilBack(t *testing.T) {
 	hubRun(t, bin, env, dir, "repository", "policy", "add", "admin-suite@visible/clone")
 	hubRun(t, bin, env, repo, "convention", "set", "admin-team")
 	before := adminTree(t, home)
+	c := newConsoleIn(t, repo, bin, env, "repository")
+	repositoryScreen(c, "Repository discovery")
+	c.send("\x1b[C")
+	repositoryScreen(c, "Locators are tried")
+	c.send("\x1b[B\r")
+	repositoryScreen(c, "To disable this locator, disable its plugin.")
+	for _, field := range []string{"Locator", "Plugin", "Availability", "Search order", "admin-suite@visible/clone"} {
+		if !strings.Contains(c.screen(), field) {
+			t.Fatalf("missing detail %q: %s", field, c.screen())
+		}
+	}
+	c.send("\x1b")
+	repositoryScreen(c, "Locators are tried")
+	c.send("\x1b")
+	if code := c.wait(); code != 0 {
+		t.Fatal(code, c.screen())
+	}
 	for _, tc := range []struct{ hub, action, title, result string }{
-		{"repository", "List policy", "Repository policy", "admin-suite@visible/clone  (available)"},
-		{"repository", "List installed Locators", "Installed Locators", "admin-suite@visible/clone"},
-		{"repository", "List search roots", "Repository search roots", "no repository search roots"},
 		{"convention", "Inspect remembered convention", "Remembered convention", "work: convention admin-suite@visible/admin-team"},
 	} {
 		t.Run(tc.hub+"/"+tc.action, func(t *testing.T) {
@@ -404,10 +385,8 @@ func TestAdminPluginManagerToggleAndRemoval(t *testing.T) {
 		t.Fatal("hub/direct disable differed")
 	}
 	c.send("\x1b[B\x1b[B\x1b[B\r")
-	managerScreen(c, "Review removal", "admin-suite@a/clone")
-	c.send("\x1b[B\x1b[B\r")
-	managerScreen(c, "Authorize the listed", "Review removal")
-	c.send("\x1b[A \x1b[B\r")
+	managerScreen(c, "Review removal", "admin-suite@a")
+	c.send("\x1b[B\r")
 	managerScreen(c, "Removed 1 plugin(s).", "Installed (0)")
 	managerExit(c)
 }

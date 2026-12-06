@@ -126,9 +126,8 @@ func TestDisabledAndRemovedDefaultsAreNeverRestoredAutomatically(t *testing.T) {
 		t.Fatalf("a disabled default was restored: %+v", inv.Installed)
 	}
 
-	// Removal needs separate authorization for the seeded policy reference.
-	h.run(t, h.root, 52, "plugin", "remove", "work-reference@builtin", "--yes")
-	h.run(t, h.root, 0, "plugin", "remove", "work-reference@builtin", "--yes", "--remove-policy-references")
+	// Disable already withdrew the seeded policy reference.
+	h.run(t, h.root, 0, "plugin", "remove", "work-reference@builtin", "--yes")
 	if l := lifecycleOf(t, h); !l.Removed {
 		t.Fatalf("lifecycle = %+v", l)
 	}

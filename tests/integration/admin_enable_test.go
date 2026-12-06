@@ -29,7 +29,7 @@ func TestAdminDisableAllRolesAndRetention(t *testing.T) {
 	h.run(t, h.dir, 39, "link", "manual-suite@manual/linker", "https://example.test/value")
 	h.run(t, h.dir, 39, "import", "manual-suite@manual/importer")
 	h.run(t, h.root, 26, "start", "demo-ctx-15", "--workspace", filepath.Join(h.root, "ws"), "--base", "main", "--slug", "disabled", "--prefix", "{slug}", "--yes")
-	// Explicit policy retains a disabled native Locator, never invoking it.
+	// Disabling withdraws a native Locator without invoking it.
 	adminSource := fixtures.Prepare(t, "admin-suite")
 	h.install(t, "catalog", adminSource)
 	h.install(t, "catalog-shared", adminSource)
@@ -39,7 +39,7 @@ func TestAdminDisableAllRolesAndRetention(t *testing.T) {
 	h.run(t, filepath.Join(h.root, "demo"), 0, "convention", "set", catalog+"/admin-team")
 	beforeMemory, _ := os.ReadFile(home.BranchConventionsFile())
 	h.run(t, h.root, 0, "repository", "policy", "add", catalog+"/clone", "--before", "work-reference@builtin/filesystem-repository-locator")
-	cfgBeforeToggle, _ := os.ReadFile(home.ConfigFile())
+
 	h.env = append(h.env, "WORK_ADMIN_LOG="+filepath.Join(h.root, "admin-log"))
 	h.run(t, h.root, 0, "plugin", "disable", catalog)
 	snapshot, err := adminstate.Read(context.Background(), home)
@@ -64,8 +64,14 @@ func TestAdminDisableAllRolesAndRetention(t *testing.T) {
 		t.Fatalf("disabled executable ran: %s", b)
 	}
 	h.run(t, h.root, 0, "plugin", "enable", catalog)
-	if after, _ := os.ReadFile(home.ConfigFile()); string(after) != string(cfgBeforeToggle) {
-		t.Fatal("toggle rewrote policy")
+	snapshot, err = adminstate.Read(context.Background(), home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range snapshot.Config.RepositoryResolution.Locators {
+		if ref == catalog+"/clone" {
+			t.Fatal("enabling restored withdrawn locator")
+		}
 	}
 	if after, _ := os.ReadFile(home.BranchConventionsFile()); len(beforeMemory) == 0 || len(after) == 0 {
 		t.Fatal("convention memory missing")

@@ -336,7 +336,7 @@ func TestDriftedTargetFailsAloneAndSiblingsStillUpdate(t *testing.T) {
 	}
 }
 
-func TestUpdatePreservesEnablementAndWithdrawnLocatorsNeedAuthorization(t *testing.T) {
+func TestUpdatePreservesDisablementAfterPolicyWithdrawal(t *testing.T) {
 	h := newHome(t)
 	locator := `{"name":"find","role":"repository-locator","entrypoint":"bin/tool","accepts":["name"]}`
 	src := writeCatalog(t, "team", map[string]string{"loc": manifest("loc", "1", locator)})
@@ -359,18 +359,13 @@ func TestUpdatePreservesEnablementAndWithdrawnLocatorsNeedAuthorization(t *testi
 	}
 	defer plan.Close()
 	r := row(t, plan.Results, "loc@team")
-	if !slices.Equal(r.PolicyReferencesRemoved, []string{"loc@team/find"}) {
-		t.Fatalf("withdrawn references = %v", r.PolicyReferencesRemoved)
+	if len(r.PolicyReferencesRemoved) != 0 {
+		t.Fatalf("disable should already have withdrawn references: %v", r.PolicyReferencesRemoved)
 	}
-	if _, err := pluginadmin.ApplyUpdates(context.Background(), plan, false); code(err) != diag.PluginPolicyDependency.Code {
-		t.Fatalf("unauthorized dependency removal = %v (exit %d)", err, code(err))
-	}
-	if p, _ := snapshot(t, h).Registry.PackageByProvider(prov2("loc", "team")); p.Version != "1" {
-		t.Fatal("a refused batch applied something")
-	}
-	if _, err := pluginadmin.ApplyUpdates(context.Background(), plan, true); err != nil {
+	if _, err := pluginadmin.ApplyUpdates(context.Background(), plan, false); err != nil {
 		t.Fatal(err)
 	}
+
 	s := snapshot(t, h)
 	p, _ := s.Registry.PackageByProvider(prov2("loc", "team"))
 	if p.Version != "2" || p.Enabled {

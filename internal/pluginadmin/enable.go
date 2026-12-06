@@ -62,6 +62,12 @@ func SetEnabled(ctx context.Context, h workhome.Home, providers []pluginid.Provi
 			pkg.Enabled = enabled
 			s.Registry.UpsertPackage(pkg)
 		}
+		if !enabled {
+			s.Config.RepositoryResolution.Locators = slices.DeleteFunc(s.Config.RepositoryResolution.Locators, func(ref string) bool {
+				r, err := pluginid.ParseRef(ref)
+				return err == nil && slices.Contains(targets, r.Provider)
+			})
+		}
 		return nil
 	})
 	if err != nil {

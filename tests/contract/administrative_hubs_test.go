@@ -27,6 +27,12 @@ func TestAdminHubServiceBoundary(t *testing.T) {
 			}
 			continue
 		}
+		if name == "repository_hub.go" {
+			if !strings.Contains(s, "present.Repository(") || !strings.Contains(s, "applyRepositoryEdit(") {
+				t.Error("repository manager must use persistent presentation and reviewed services")
+			}
+			continue
+		}
 		if !strings.Contains(s, "hubChoice(") {
 			t.Errorf("%s bypasses shared wizard navigation", name)
 		}
