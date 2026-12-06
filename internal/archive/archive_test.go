@@ -4,12 +4,14 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/gustaborges/work/internal/diag"
 	"github.com/gustaborges/work/internal/gittest"
 	"github.com/gustaborges/work/internal/gitx"
+	"github.com/gustaborges/work/internal/lockfile"
 	"github.com/gustaborges/work/internal/projection"
 	"github.com/gustaborges/work/internal/work"
 	"github.com/gustaborges/work/internal/workhome"
@@ -332,5 +334,37 @@ func TestRunReportsEachOutcomeAsItSettles(t *testing.T) {
 	}
 	if len(seen) != 2 || seen[0] != rep.Outcomes[0].ID || seen[1] != rep.Outcomes[1].ID {
 		t.Fatalf("reported %v, outcomes %+v", seen, rep.Outcomes)
+	}
+}
+
+func TestRunKeepsArchivingAfterAnInterrupt(t *testing.T) {
+	e, rows := setup(t, "alpha", "bravo")
+	ctx, interrupt := context.WithCancel(context.Background())
+	defer interrupt()
+
+	// Another process holds bravo's lock for a moment, as `work resume` might.
+	release, err := lockfile.Acquire(e.home.WorkLockPath(rows["bravo"].ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var once sync.Once
+	defer once.Do(release)
+
+	rep, err := Run(ctx, Params{
+		Home: e.home, DB: e.db, WorkspaceRoot: e.ws,
+		Rows: []projection.Work{rows["alpha"], rows["bravo"]},
+		OnOutcome: func(Outcome) {
+			interrupt()
+			go func() {
+				time.Sleep(150 * time.Millisecond)
+				once.Do(release)
+			}()
+		},
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if rep.Archived() != 2 {
+		t.Fatalf("an interrupt abandoned the batch: %+v", rep.Outcomes)
 	}
 }

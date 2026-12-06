@@ -114,10 +114,16 @@ func (r Report) Failed() bool {
 // back a Work already archived earlier in the batch (FR-017). The returned error
 // is a diag.ArchiveFailed naming the Works that need the index to self-heal;
 // Report is always populated, error or not.
+//
+// ctx is not consulted once Run starts: the caller has already obtained the
+// confirmation, and an interrupt must not leave later Works active just because
+// another process briefly holds their lock. Each lock wait is bounded by
+// lockTimeout instead.
 func Run(ctx context.Context, p Params) (Report, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	ctx = context.WithoutCancel(ctx)
 	var rep Report
 	for i, row := range p.Rows {
 		last := i == len(p.Rows)-1
