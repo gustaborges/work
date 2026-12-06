@@ -121,7 +121,7 @@ Inside a Work, the user runs `work status` to inspect identity, state, branch, l
 
 ### 7.7 Manage plugins, discovery, and conventions
 
-The user registers a marketplace, browses its catalog, and selects one plugin to install as an independent managed copy. Installed plugins and marketplaces are separate management areas. Refreshing an offer does not update installations. Removing a user-managed marketplace removes its plugins after exact impact review. All plugin and marketplace operations have equivalent TUI and direct-command effects and authorization. The plugin manager retains feedback within its session and emits one acknowledgment on normal exit. Repository and convention hubs retain direct-command guidance.
+The user registers a marketplace, browses its catalog, and selects one plugin to install as an independent managed copy. Installed plugins and marketplaces are separate management areas. Refreshing an offer does not update installations. Removing a user-managed marketplace removes its plugins after exact impact review. All plugin and marketplace operations have equivalent TUI and direct-command effects and authorization. The plugin manager retains feedback within its session and emits one acknowledgment on normal exit. Equivalent direct commands remain available independently. The convention picker lists convention names, owning plugins, and current state without pattern previews. Details expose the full convention reference, plugin, marketplace, installed source, and literal branch patterns. The current convention can be inspected but not saved again. Back/Esc preserves picker focus and scroll; only Use convention saves. Saving exits with one simple success acknowledgement; leaving without saving emits none. Disabled providers contribute no selectable conventions, while unavailable remembered choices remain visible as a warning.
 
 ***
 
@@ -165,7 +165,10 @@ The user registers a marketplace, browses its catalog, and selects one plugin to
 * **FR-44.** Work must evaluate a Repository Locator's eligibility before executing it, using only the statically declared information from the component and the identifiers present in the Repository Reference.
 * **FR-45.** The user must be able to inspect and manage the Repository Resolution Policy through the TUI and equivalent non-interactive commands, including adding, removing, and reordering Locators. They must also be able to list installed Locators and manage repository search roots. Persisted configuration must remain inspectable and usable by automation.
 * **FR-46.** Work must allow repository search roots to be configured independently from the root where Works and their worktrees are materialized, and project them explicitly to the Repository Locators that are executed.
-* **FR-47.** When a plugin is disabled, its Repository Locators must remain referenced in the Repository Resolution Policy, but be unavailable while the plugin is disabled. The interface must make this state visible.
+* **FR-47.** Disabling a plugin must remove its Repository Locator references from the Repository Resolution Policy in the same consistent change. Re-enabling must not restore those references. The repository TUI must hide components of disabled plugins and explain in locator details that disabling a locator requires disabling its plugin.
+
+The repository TUI presents Repository discovery with the CLI settings subtitle and Search roots, Search order, and Locators sections. Nested screens return to their parent on Esc; Esc at a top-level section exits. Search order edits remain drafts until reviewed and applied. Successful edits refresh the originating section and report their result in place. Sessions that save changes show a single success acknowledgement after the TUI closes; browse-only sessions exit silently.
+
 * **FR-48.** Removing plugins, directly or through marketplace removal, must identify all affected Repository Resolution Policy references and require explicit authorization to remove them in the same consistent change. Operation confirmation alone does not authorize dependency removal.
 * **FR-49.** The default locator strategy must be able to discover Git repositories in configured search roots without relying on external services. When more than one repository matches the provided reference, the user must be able to explicitly select the desired one.
 
@@ -191,7 +194,7 @@ The user registers a marketplace, browses its catalog, and selects one plugin to
 * **FR-19.** The user must be able to check and explicitly apply updates to selected plugins or all eligible plugins, applying the exact reviewed candidate. Versions are opaque; only a different version offers an update. Ordinary Work commands never check updates automatically.
 * **FR-20.** The user must be able to remove selected installed plugins without removing their marketplace or siblings, preserving existing Works and remembered convention choices.
 * **FR-21.** Marketplace names must be unique among registered sources and plugin names unique within a marketplace. Conflicting marketplace provenance must fail without overwrite or silent rename; homonymous plugins from distinct marketplaces must be independently usable.
-* **FR-25.** The user must be able to inspect and change the remembered branch convention from any clone of the repository.
+* **FR-25.** The user must be able to inspect and change the remembered branch convention through direct commands from any clone of the repository. The interactive `work convention` hub requires a valid enclosing Work and must fail before opening the terminal interface when no Work is found or its saved state is invalid.
 
 ### Marketplace distribution
 

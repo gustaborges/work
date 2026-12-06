@@ -1,4 +1,4 @@
-# Package toggles keep exact policy membership and convention memory.
+# Disable withdraws policy membership; enable does not restore it.
 preparepluginfixture admin-suite SOURCE
 installplugin outside $SOURCE
 installplugin ordered $SOURCE
@@ -11,12 +11,13 @@ work plugin list --json
 stdout '"enabled": false'
 stdout '"version": "release-blue"'
 work repository policy list --json
-stdout '"unavailable_reason": "package-disabled"'
+stdout '"policy": \[\]'
+cp $WORK_HOME/config/work.json disabled.json
 work plugin enable admin-suite@ordered
 stdout '^work: enabled admin-suite@ordered$'
-cmp $WORK_HOME/config/work.json before.json
+cmp $WORK_HOME/config/work.json disabled.json
 work plugin disable admin-suite@outside
-cmp $WORK_HOME/config/work.json before.json
+cmp $WORK_HOME/config/work.json disabled.json
 cp $WORK_HOME/state/registry.json registry-before.json
 ! work plugin disable admin-suite@ordered missing@ordered
 stderr '^error: usage:'

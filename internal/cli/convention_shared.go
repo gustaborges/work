@@ -27,9 +27,8 @@ func loadConventionContext(ctx context.Context) (workhome.Home, *adminstate.Snap
 
 // resolveConventionIdentity discovers the git repository rooted at or above
 // the current working directory and computes its ADR-0011 identity key.
-// Outside a git repository (or with git unusable), every `work convention`
-// form fails identically (contracts/cli-work-convention.md §Repository
-// identity resolution).
+// The hub checks enclosing Work membership before this shared Git validation;
+// direct show/set commands can resolve identity from any clone.
 func resolveConventionIdentity() (string, error) {
 	if err := gitx.Preflight(); err != nil {
 		return "", diag.Wrap(diag.BootstrapFailed, err, "git is required but not usable")

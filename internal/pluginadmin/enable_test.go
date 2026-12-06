@@ -23,7 +23,7 @@ func TestSetEnabledIsAtomicDeterministicAndIdempotent(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	cfg, _ := os.ReadFile(h.ConfigFile())
+
 	mem, _ := os.ReadFile(h.BranchConventionsFile())
 	reg, _ := os.ReadFile(h.RegistryFile())
 
@@ -53,6 +53,9 @@ func TestSetEnabledIsAtomicDeterministicAndIdempotent(t *testing.T) {
 		t.Fatal("toggle lost raw ownership")
 	}
 
+	if len(s.Config.RepositoryResolution.Locators) != 0 {
+		t.Fatal("disabling did not withdraw policy references")
+	}
 	epoch := s.Epoch
 	reg, _ = os.ReadFile(h.RegistryFile())
 	if _, err = SetEnabled(ctx, h, done, false); err != nil {
@@ -67,8 +70,9 @@ func TestSetEnabledIsAtomicDeterministicAndIdempotent(t *testing.T) {
 	if _, err = SetEnabled(ctx, h, []pluginid.Provider{prov("a", "m1")}, true); err != nil {
 		t.Fatal(err)
 	}
-	if after, _ = os.ReadFile(h.ConfigFile()); string(after) != string(cfg) {
-		t.Fatal("policy changed")
+	s, _ = adminstate.Read(ctx, h)
+	if len(s.Config.RepositoryResolution.Locators) != 0 {
+		t.Fatal("enabling restored removed policy references")
 	}
 	if after, _ = os.ReadFile(h.BranchConventionsFile()); string(after) != string(mem) {
 		t.Fatal("memory changed")

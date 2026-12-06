@@ -196,6 +196,42 @@ func ReplacePolicy(cfg *config.Config, reg *registry.Registry, refs []string) er
 	return nil
 }
 
+// ReplaceVisiblePolicy edits only the enabled part of the policy. The caller
+// checks the full reviewed policy under the write lock. Unavailable entries
+// stay in order as visible slots are filled.
+func ReplaceVisiblePolicy(cfg *config.Config, reg *registry.Registry, reviewed, refs []string) error {
+	available := make(map[string]bool)
+	for _, c := range reg.Effective().ByRole(registry.RoleRepositoryLocator) {
+		available[c.QualifiedName()] = true
+	}
+	previous := cfg.RepositoryResolution.Locators
+	visible := slices.DeleteFunc(slices.Clone(previous), func(ref string) bool { return !available[ref] })
+	if !slices.Equal(visible, reviewed) {
+		return diag.New(diag.AdministrationConflict, "locator availability changed; reopen the order editor")
+	}
+	seen := make(map[string]bool, len(refs))
+	for _, ref := range refs {
+		if !available[ref] {
+			return diag.New(diag.AdministrationConflict, "locator availability changed; reopen the order editor")
+		}
+		if seen[ref] {
+			return diag.Newf(diag.Usage, "duplicate repository locator %q", ref)
+		}
+		seen[ref] = true
+	}
+	next := make([]string, 0, len(previous))
+	for _, ref := range previous {
+		if !available[ref] {
+			next = append(next, ref)
+		} else if len(refs) > 0 {
+			next = append(next, refs[0])
+			refs = refs[1:]
+		}
+	}
+	cfg.RepositoryResolution.Locators = append(next, refs...)
+	return nil
+}
+
 func qualifiedForm(ref string) bool {
 	_, err := pluginid.ParseRef(ref)
 	return err == nil

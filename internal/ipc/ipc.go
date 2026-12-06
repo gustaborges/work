@@ -171,6 +171,9 @@ func Run(t Target, stdinJSON []byte) (Result, error) {
 // the error wraps ctx.Err(), so callers can tell an interrupt from a failure.
 func RunContext(ctx context.Context, t Target, stdinJSON []byte) (Result, error) {
 	cmd := t.command(ctx)
+	if ctx.Done() != nil {
+		configureCancellableProcess(cmd)
+	}
 	cmd.Stdin = bytes.NewReader(stdinJSON)
 	var out responseBuffer
 	errTail := &tailBuffer{max: stderrTailBytes}

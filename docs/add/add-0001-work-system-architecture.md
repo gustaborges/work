@@ -328,7 +328,7 @@ The global configuration keeps the declarative policy and the search roots separ
 }
 ```
 
-`work repository` provides a TUI for the same operations as the direct commands. `work repository policy list` shows the effective sequence, including unavailable references; `policy add`, `remove`, `move`, and `replace` modify it. `add` accepts optional positioning with `--before` or `--after`; `move` requires exactly one of them; `replace` replaces the full sequence. `work repository locator list` shows all installed Locators and their state. `work repository root list`, `add`, `remove`, and `replace` manage search roots. Removing from the policy leaves the component installed and enabled, only outside the strategy; disabling is a plugin state and preserves the policy reference for possible reactivation.
+`work repository` provides a TUI for the same operations as the direct commands. `work repository policy list` shows the effective sequence, including unavailable references; `policy add`, `remove`, `move`, and `replace` modify it. `add` accepts optional positioning with `--before` or `--after`; `move` requires exactly one of them; `replace` replaces the full sequence. `work repository locator list` shows all installed Locators and their state. `work repository root list`, `add`, `remove`, and `replace` manage search roots. Removing from the policy leaves the component installed and enabled, only outside the strategy; disabling is a plugin state and atomically removes the provider’s policy references; enabling does not restore them (ADR-0036).
 
 The official filesystem Locator searches only the configured roots, with depth limited by its own configuration. It does not use `workspace/in-progress` or `workspace/archived` as a repository catalog. It may use `name`, `query`, and `git_fetch_urls`, returns all matches, and does not depend on an external service.
 
@@ -336,7 +336,7 @@ The official filesystem Locator searches only the configured roots, with depth l
 
 ## 8. Branch convention
 
-Each enabled package contributes its `conventions[]` to the global catalog. Outside contribution mode, Work computes the repository identity, reuses the available convention stored in `branch_conventions.json`, or asks the user to choose one and persists it. It then presents its prefixes. `work convention` opens the TUI with the current choice and the switch action; `work convention show` only displays it and `work convention set <convention>` replaces it directly. Identity uses, in this order, the `origin` URL, root commits, or the absolute path in a shallow clone without a remote.
+Each enabled package contributes its `conventions[]` to the global catalog. Outside contribution mode, Work computes the repository identity, reuses the available convention stored in `branch_conventions.json`, or asks the user to choose one and persists it. It then presents its prefixes. `work convention` opens one alternate-screen picker with aligned convention, plugin, and current-state columns. Enter opens details, including for the current choice. The CLI supplies credential-safe installed provenance and literal provider-declared patterns; patterns appear only in scrollable details. Details initially focus Back and offer Use convention only for a replacement. Returning preserves picker focus and scroll. The CLI applies the accepted choice through the existing reviewed administration write, then publishes one simple success acknowledgement after terminal restoration (ADR-0011, PRD §7.7). `work convention show` and `work convention set <convention>` retain their direct-command inspection and replacement contracts. Identity uses, in this order, the `origin` URL, root commits, or the absolute path in a shallow clone without a remote.
 
 Under ADR-0011, remembered choice and effective provider availability are separate
 projections. Provider-qualified choices retain availability only through their actual enabled owner; homonymous conventions from another provider do not substitute. Unavailable memory stays
@@ -424,7 +424,7 @@ As defined by ADR-0019, `work` without arguments does not open an interactive mo
 
 `work --help` uses the registered command tree as the single inventory and groups only the commands that are present by context: everyday/global, within a Work, administration, and setup/plumbing. Branding, usage, options, and groups are rendered by the same capability policy. The home does not maintain a second command list.
 
-`work plugin`, `work repository`, and `work convention` remain interactive hubs. Repository/convention operations show the equivalent direct command. The plugin inventory manager shows current feedback within its session and one acknowledgment after normal exit, as specified by spec-008 FR-035–FR-039. `work resume`, `work archive`, `work import`, and `work link` use interactive presentation only for omitted values; explicit targets skip the corresponding selection, but not validations or confirmations. In non-interactive stdin, missing required values fail without opening interactive controls.
+`work plugin`, `work repository`, and `work convention` remain interactive hubs. Repository/convention operations retain equivalent direct subcommands; their interactive save acknowledgements are concise. The plugin inventory manager shows current feedback within its session and one acknowledgment after normal exit, as specified by spec-008 FR-035–FR-039. `work resume`, `work archive`, `work import`, and `work link` use interactive presentation only for omitted values; explicit targets skip the corresponding selection, but not validations or confirmations. In non-interactive stdin, missing required values fail without opening interactive controls.
 
 ### 12.2 Interactive presentation boundary
 
@@ -453,7 +453,7 @@ and apply accepted service operations. The model owns cursor/filter/form/review
 state and candidate cleanup across Back and asynchronous results. Dependency
 authorization is separate from acceptance. Current status replaces prior feedback;
 normal exit restores the primary buffer once and emits only its acknowledgment.
-Start and repository/convention retain their wizard receipt behavior.
+Start retains its wizard receipt behavior. Repository and convention managers show concise save acknowledgements after terminal restoration.
 
 ### 12.3 Geometry, theme, and capacity
 
@@ -504,6 +504,8 @@ work convention set <CONVENTION>
 ```
 
 Read commands (`status`, `list`, `show`, and `plugin update --check`) accept `--json` and are pure. `--yes` confirms already determined impacts; it never chooses targets or values. There are no official aliases. The source of every plugin is explicitly chosen by the user and the installed reference is pinned; formal signing is deferred according to ADR-0008. ADR-0025 replaces the plugin grammar; ADR-0019 governs unchanged cross-cutting semantics. Plugin selectors are qualified or use an explicit marketplace flag, with no mixed forms. No compatibility selector or translation alias is part of the API.
+
+Repository discovery presentation (ADR-0021, ADR-0036; PRD FR-47): a persistent repository manager owns tab and nested-screen state, while CLI callbacks load coherent administration snapshots and apply reviewed collection changes under the existing write transaction. Disabled providers are excluded from the interactive locator inventory. Details are informational. Search-order drafts and parent focus survive child-screen navigation; accepted mutations reload data and return to the originating tab.
 
 ## Agent authoring skills
 

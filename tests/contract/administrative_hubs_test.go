@@ -21,14 +21,19 @@ func TestAdminHubServiceBoundary(t *testing.T) {
 				t.Errorf("%s bypasses application services: %s", name, forbidden)
 			}
 		}
-		if name == "plugin_hub.go" {
+		switch name {
+		case "plugin_hub.go":
 			if !strings.Contains(s, "present.Catalog(") || strings.Contains(s, "hubDirect(") {
 				t.Errorf("plugin manager must use the persistent catalog and typed services")
 			}
-			continue
-		}
-		if !strings.Contains(s, "hubChoice(") {
-			t.Errorf("%s bypasses shared wizard navigation", name)
+		case "repository_hub.go":
+			if !strings.Contains(s, "present.Repository(") || !strings.Contains(s, "applyRepositoryEdit(") {
+				t.Error("repository manager must use persistent presentation and reviewed services")
+			}
+		case "convention.go":
+			if !strings.Contains(s, "present.Convention(") || !strings.Contains(s, "setReviewedConvention(") {
+				t.Error("convention picker must use persistent presentation and reviewed services")
+			}
 		}
 	}
 }

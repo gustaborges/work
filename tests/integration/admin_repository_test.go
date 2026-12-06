@@ -51,3 +51,19 @@ func TestAdminPolicyAndRoots(t *testing.T) {
 		t.Fatal("read wrote state")
 	}
 }
+
+func TestDisableWithdrawsLocatorPolicy(t *testing.T) {
+	h := newAdminHarness(t)
+	h.install(t, "catalog", fixtures.Prepare(t, "admin-suite"))
+	h.run(t, h.root, 0, "repository", "policy", "add", "clone")
+	h.run(t, h.root, 0, "plugin", "disable", "admin-suite@catalog")
+	out, _ := h.run(t, h.root, 0, "repository", "policy", "list", "--json")
+	if strings.Contains(out, "admin-suite@catalog/clone") {
+		t.Fatal("disable retained locator: " + out)
+	}
+	h.run(t, h.root, 0, "plugin", "enable", "admin-suite@catalog")
+	out, _ = h.run(t, h.root, 0, "repository", "policy", "list", "--json")
+	if strings.Contains(out, "admin-suite@catalog/clone") {
+		t.Fatal("enable restored locator: " + out)
+	}
+}
