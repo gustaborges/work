@@ -104,7 +104,7 @@ func expectWrappedHubText(c *console, text string) {
 
 func TestAdminHubEmptyNavigationCancellationAndViewport(t *testing.T) {
 	bin := buildWorkBin(t)
-	for _, surface := range []struct{ name, title string }{{"repository", "Repository discovery"}, {"convention", "Convention"}} {
+	for _, surface := range []struct{ name, title string }{{"repository", "Repository discovery"}, {"convention", "Branch convention"}} {
 		for _, term := range []string{"xterm-256color", "dumb"} {
 			t.Run(surface.name+"/"+term, func(t *testing.T) {
 				env, dir, home := ptyEnv(t)
@@ -242,11 +242,11 @@ func TestAdminHubEmptyBackAndIdentitySafety(t *testing.T) {
 	managerScreen(c, "Installed (0)", "Esc close")
 	managerExit(c)
 	c = newConsoleIn(t, repo, bin, env, "convention")
-	c.expect("Repository: https://example.test/project")
-	c.send("/Set available\r")
-	c.expect("No available convention")
-	c.send("\r")
-	hubExit(c, "Convention")
+	managerScreen(c, "https://example.test/project", "No available conventions", "Esc exit")
+	c.send("\x1b")
+	if code := c.wait(); code != 0 {
+		t.Fatal(code, c.screen())
+	}
 	for _, secret := range []string{"private-user", "private-password", "private-token", "private-fragment"} {
 		if strings.Contains(c.snapshot(), secret) {
 			t.Fatal("hub leaked identity", secret)
@@ -272,7 +272,7 @@ func TestAdminHubReadResultsRemainVisibleUntilBack(t *testing.T) {
 	repositoryScreen(c, "Locators are tried")
 	c.send("\x1b[B\r")
 	repositoryScreen(c, "To disable this locator, disable its plugin.")
-	for _, field := range []string{"Locator", "Plugin", "Availability", "Search order", "admin-suite@visible/clone"} {
+	for _, field := range []string{"Locator", "Plugin", "Marketplace", "Source", "Search order", "admin-suite@visible/clone"} {
 		if !strings.Contains(c.screen(), field) {
 			t.Fatalf("missing detail %q: %s", field, c.screen())
 		}
@@ -283,21 +283,18 @@ func TestAdminHubReadResultsRemainVisibleUntilBack(t *testing.T) {
 	if code := c.wait(); code != 0 {
 		t.Fatal(code, c.screen())
 	}
-	for _, tc := range []struct{ hub, action, title, result string }{
-		{"convention", "Inspect remembered convention", "Remembered convention", "work: convention admin-suite@visible/admin-team"},
-	} {
-		t.Run(tc.hub+"/"+tc.action, func(t *testing.T) {
-			c := newConsoleIn(t, repo, bin, env, tc.hub)
-			c.expect("Leave unchanged")
-			c.send("/" + tc.action + "\r")
-			c.expect("enter Back")
-			screen := c.screen()
-			if !strings.Contains(screen, tc.title) || !strings.Contains(screen, tc.result) || strings.Contains(screen, "Leave unchanged") {
-				t.Fatalf("read result was covered by the menu:\n%s", screen)
-			}
-			c.send("\r")
-			hubExit(c, map[string]string{"plugin": "Plugins", "repository": "Repositories", "convention": "Convention"}[tc.hub])
-		})
+	c = newConsoleIn(t, repo, bin, env, "convention")
+	managerScreen(c, "Branch convention", "Current", "Enter details")
+	c.send("\r")
+	managerScreen(c, "admin-suite@visible/admin-team", "Current convention", "Source")
+	if strings.Contains(c.screen(), "Use convention") {
+		t.Fatal("current convention offers mutation")
+	}
+	c.send("\x1b")
+	managerScreen(c, "Branch convention", "Enter details")
+	c.send("\x1b")
+	if code := c.wait(); code != 0 {
+		t.Fatal(code, c.screen())
 	}
 	if !reflect.DeepEqual(before, adminTree(t, home)) {
 		t.Fatal("read navigation changed state")

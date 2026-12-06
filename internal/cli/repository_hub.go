@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/gustaborges/work/internal/pluginadmin"
+	"github.com/gustaborges/work/internal/pluginid"
 	"github.com/gustaborges/work/internal/present"
 	"github.com/gustaborges/work/internal/repoconfig"
 	"github.com/gustaborges/work/internal/workhome"
@@ -32,7 +33,8 @@ func runRepositoryHub(cmd *cobra.Command) error {
 				if name == "" {
 					name = l.Ref
 				}
-				data.Locators = append(data.Locators, present.RepositoryLocator{Ref: l.Ref, Name: pluginadmin.SafeText(name), Description: pluginadmin.SafeText(l.Description)})
+				ref, _ := pluginid.ParseRef(l.Ref)
+				data.Locators = append(data.Locators, present.RepositoryLocator{Ref: l.Ref, Name: pluginadmin.SafeText(name), Description: pluginadmin.SafeText(l.Description), Source: installedPluginSource(s.Registry, ref.Provider)})
 			}
 			return data, nil
 		},

@@ -19,7 +19,7 @@ type RepositorySpec struct {
 	Load  func(context.Context) (RepositoryData, error)
 	Apply func(context.Context, string, []string, []string) error
 }
-type RepositoryLocator struct{ Ref, Name, Description string }
+type RepositoryLocator struct{ Ref, Name, Description, Source string }
 type RepositoryData struct {
 	Roots, Policy []string
 	Locators      []RepositoryLocator
@@ -361,8 +361,8 @@ func (m *repositoryModel) View() tea.View {
 		}
 	case "form":
 		title = "Add a search root"
-		content = []string{"Directory", TruncMiddle(p.input, max(1, m.w-1)) + "█", "Example: ~/projects"}
-		footer = "Enter submit  Esc back"
+		content = []string{"Directory", TruncMiddle(p.input, max(1, m.w-1)) + "█"}
+		footer = "Enter add  Esc back"
 	case "edit":
 		title = "Edit search order"
 		modifier := "Alt"
@@ -394,11 +394,21 @@ func (m *repositoryModel) View() tea.View {
 			position = fmt.Sprintf("Position %d", i+1)
 		}
 		content = append(content, l.Description, "")
-		content = append(content, propertyLines([]CatalogProperty{{"Locator", l.Ref}, {"Plugin", strings.SplitN(l.Ref, "/", 2)[0]}, {"Availability", "Available"}, {"Search order", position}}, m.w)...)
+		plugin, _, _ := strings.Cut(l.Ref, "/")
+		_, marketplace, _ := strings.Cut(plugin, "@")
+		source := l.Source
+		if source == "" {
+			source = "Unknown"
+		}
+		content = append(content, propertyLines([]CatalogProperty{{"Locator", l.Ref}, {"Plugin", plugin}, {"Marketplace", marketplace}, {"Source", source}, {"Search order", position}}, m.w)...)
 		content = append(content, "", "To disable this locator, disable its plugin.")
 		footer = "PgUp/PgDn scroll  Esc back"
 	}
-	lines := []string{m.th.Primary.Render(title), m.th.Muted.Render("CLI settings"), ""}
+	lines := []string{m.th.Primary.Render(title)}
+	if p.kind != "form" {
+		lines = append(lines, m.th.Muted.Render("CLI settings"))
+	}
+	lines = append(lines, "")
 	if p.kind == "root" {
 		tabs := []string{"Search roots", "Search order", "Locators"}
 		for i, t := range tabs {

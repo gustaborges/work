@@ -336,7 +336,7 @@ The official filesystem Locator searches only the configured roots, with depth l
 
 ## 8. Branch convention
 
-Each enabled package contributes its `conventions[]` to the global catalog. Outside contribution mode, Work computes the repository identity, reuses the available convention stored in `branch_conventions.json`, or asks the user to choose one and persists it. It then presents its prefixes. `work convention` opens the TUI with the current choice and the switch action; `work convention show` only displays it and `work convention set <convention>` replaces it directly. Identity uses, in this order, the `origin` URL, root commits, or the absolute path in a shallow clone without a remote.
+Each enabled package contributes its `conventions[]` to the global catalog. Outside contribution mode, Work computes the repository identity, reuses the available convention stored in `branch_conventions.json`, or asks the user to choose one and persists it. It then presents its prefixes. `work convention` opens one alternate-screen picker with aligned convention, plugin, and current-state columns. Enter opens details, including for the current choice. The CLI supplies credential-safe installed provenance and literal provider-declared patterns; patterns appear only in scrollable details. Details initially focus Back and offer Use convention only for a replacement. Returning preserves picker focus and scroll. The CLI applies the accepted choice through the existing reviewed administration write, then publishes one simple success acknowledgement after terminal restoration (ADR-0011, PRD §7.7). `work convention show` and `work convention set <convention>` retain their direct-command inspection and replacement contracts. Identity uses, in this order, the `origin` URL, root commits, or the absolute path in a shallow clone without a remote.
 
 Under ADR-0011, remembered choice and effective provider availability are separate
 projections. Provider-qualified choices retain availability only through their actual enabled owner; homonymous conventions from another provider do not substitute. Unavailable memory stays
@@ -424,7 +424,7 @@ As defined by ADR-0019, `work` without arguments does not open an interactive mo
 
 `work --help` uses the registered command tree as the single inventory and groups only the commands that are present by context: everyday/global, within a Work, administration, and setup/plumbing. Branding, usage, options, and groups are rendered by the same capability policy. The home does not maintain a second command list.
 
-`work plugin`, `work repository`, and `work convention` remain interactive hubs. Repository/convention operations show the equivalent direct command. The plugin inventory manager shows current feedback within its session and one acknowledgment after normal exit, as specified by spec-008 FR-035–FR-039. `work resume`, `work archive`, `work import`, and `work link` use interactive presentation only for omitted values; explicit targets skip the corresponding selection, but not validations or confirmations. In non-interactive stdin, missing required values fail without opening interactive controls.
+`work plugin`, `work repository`, and `work convention` remain interactive hubs. Repository/convention operations retain equivalent direct subcommands; their interactive save acknowledgements are concise. The plugin inventory manager shows current feedback within its session and one acknowledgment after normal exit, as specified by spec-008 FR-035–FR-039. `work resume`, `work archive`, `work import`, and `work link` use interactive presentation only for omitted values; explicit targets skip the corresponding selection, but not validations or confirmations. In non-interactive stdin, missing required values fail without opening interactive controls.
 
 ### 12.2 Interactive presentation boundary
 
@@ -453,7 +453,7 @@ and apply accepted service operations. The model owns cursor/filter/form/review
 state and candidate cleanup across Back and asynchronous results. Dependency
 authorization is separate from acceptance. Current status replaces prior feedback;
 normal exit restores the primary buffer once and emits only its acknowledgment.
-Start and repository/convention retain their wizard receipt behavior.
+Start retains its wizard receipt behavior. Repository and convention managers show concise save acknowledgements after terminal restoration.
 
 ### 12.3 Geometry, theme, and capacity
 

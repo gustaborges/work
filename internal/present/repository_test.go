@@ -13,7 +13,7 @@ func repositoryFixture() *repositoryModel {
 	m := newRepository(context.Background(), IO{}, RepositorySpec{})
 	m.busy = false
 	m.loaded = true
-	m.data = RepositoryData{Roots: []string{"/projects"}, Policy: []string{"a@m/clone", "b@m/find", "disabled@m/hidden"}, Locators: []RepositoryLocator{{"a@m/clone", "Alpha", "Find local clones."}, {"b@m/find", "Beta", "Find remote clones."}}}
+	m.data = RepositoryData{Roots: []string{"/projects"}, Policy: []string{"a@m/clone", "b@m/find", "disabled@m/hidden"}, Locators: []RepositoryLocator{{Ref: "a@m/clone", Name: "Alpha", Description: "Find local clones.", Source: "Included with Work"}, {Ref: "b@m/find", Name: "Beta", Description: "Find remote clones.", Source: "/plugins"}}}
 	return m
 }
 func TestRepositoryNavigationAndDraft(t *testing.T) {
