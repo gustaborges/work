@@ -176,15 +176,19 @@ current value without running the plugin. Quote values as one shell argument;
 use `work link my-package/linker -- '-leading-dash'` when needed. The success
 receipt names the relation and provider and omits the value.
 
-`import` runs exactly one enabled manual Importer with its declared present
-inputs, including saved links. It adds files alongside the checkout, never
-overwrites existing files, and preserves imported artifacts during archive.
-Unsafe output is refused as a whole; recoverable failures and cancellation undo
-new artifacts and remove staging. If cleanup itself fails, inspect the recovery
-diagnostic with `WORK_DEBUG=1` before retrying. Execution details and plugin stderr
-are shown only in debug mode.
+`import` runs enabled manual Importers with their declared present inputs,
+including saved links. In a terminal, `work import` opens a picker: select one or
+several, filter with `/`, press `i` to see what an Importer requires (unavailable
+ones are listed too), and review before running. A named Importer goes straight to
+the review; scripts run it immediately. Each Importer adds files alongside the
+checkout, never overwrites existing files, and has its imported artifacts preserved
+during archive. Unsafe output is refused as a whole; recoverable failures and
+cancellation undo that Importer's new artifacts and remove staging, while imports
+already completed are kept and the rest of a batch continues after a failure. If
+cleanup itself fails, inspect the recovery diagnostic with `WORK_DEBUG=1` before
+retrying. Execution details and plugin stderr are shown only in debug mode.
 
-In a terminal, omit the provider to choose from eligible manual components;
+In a terminal, omit the Linker to choose from eligible manual ones;
 `work link LINKER` collects only the value. Non-interactive calls require every
 argument. Qualified `plugin@marketplace/name` identities resolve ambiguous bare names.
 Providers must declare manual availability; Importers also require all declared
@@ -373,14 +377,16 @@ Work failing never rolls back a Work already archived in the same run.
 
 ```sh
 work archive
-  → [x] demo  add-retry-logic
-    [ ] demo  flaky-test
-    [x] demo  spike
-  Space to toggle · Enter to review → confirmation screen → Enter to apply
+  → ❯ [x] demo  spike              ! Uncommitted changes
+      [x] demo  add-retry-logic
+      [ ] demo  flaky-test
+  Space toggle · / filter · i details · Enter review · Esc cancel
 ```
 
-The confirmation screen names every checked Work and states how many worktrees
-will be destroyed. `Esc` goes back to the list; `Ctrl-C` cancels everything.
+The review names every checked Work and what archiving removes. It starts on
+**Keep working**; then each Work with uncommitted changes is decided on its own,
+starting on **Keep active**. `Esc` goes back a screen; `Ctrl-C` cancels
+everything. Results print in the terminal once the review is accepted.
 
 ### Non-interactive
 
@@ -402,7 +408,7 @@ work: archived 2 of 2
 | Flag | Meaning |
 |---|---|
 | `WORK…` | one or more Work `id`s (opaque ULIDs); omit to pick interactively |
-| `--yes` | confirm non-interactively (still required even with explicit `id`s) |
+| `--yes` | confirm up front; requires explicit `id`s and skips every screen |
 | `--force-dirty` | archive a Work whose worktree has uncommitted or untracked changes |
 
 A dirty worktree is **not** destroyed without `--force-dirty` (non-interactive) or

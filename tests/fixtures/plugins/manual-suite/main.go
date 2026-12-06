@@ -129,6 +129,10 @@ func run(role string, in io.Reader, out io.Writer) error {
 	default:
 		return fmt.Errorf("unknown importer mode %q", mode)
 	}
+	// "second" writes elsewhere, so one batch can run both importers.
+	if role == "second" {
+		return put("second/notes.md", "second\n")
+	}
 	if err := put("notes/context.md", "imported context\n"); err != nil {
 		return err
 	}

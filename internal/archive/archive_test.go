@@ -310,3 +310,27 @@ func TestRunMissingWorktreeDegrades(t *testing.T) {
 		t.Fatalf("a missing worktree should not block the archive: %+v", rep.Outcomes[0])
 	}
 }
+
+func TestRunReportsEachOutcomeAsItSettles(t *testing.T) {
+	e, rows := setup(t, "alpha", "bravo")
+	var seen []string
+	rep, err := Run(context.Background(), Params{
+		Home: e.home, DB: e.db, WorkspaceRoot: e.ws,
+		Rows: []projection.Work{rows["alpha"], rows["bravo"]},
+		OnOutcome: func(o Outcome) {
+			// bravo must still be untouched when alpha is reported.
+			if len(seen) == 0 {
+				if _, err := os.Stat(rows["bravo"].WorktreePath); err != nil {
+					t.Errorf("first outcome arrived after the batch: %v", err)
+				}
+			}
+			seen = append(seen, o.ID)
+		},
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(seen) != 2 || seen[0] != rep.Outcomes[0].ID || seen[1] != rep.Outcomes[1].ID {
+		t.Fatalf("reported %v, outcomes %+v", seen, rep.Outcomes)
+	}
+}

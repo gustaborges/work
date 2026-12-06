@@ -143,9 +143,8 @@ func TestManualEmptySelectors(t *testing.T) {
 	for _, tc := range []struct {
 		command  string
 		disabled bool
-		guidance string
 	}{
-		{"import", false, "required inputs"}, {"import", true, "install or enable"}, {"link", true, "install or enable"},
+		{"link", true},
 	} {
 		t.Run(fmt.Sprint(tc.command, tc.disabled), func(t *testing.T) {
 			if err := fixtures.SetPackageEnabled(filepath.Join(h.root, "home", "state", "registry.json"), manualProvider, !tc.disabled); err != nil {
@@ -158,10 +157,40 @@ func TestManualEmptySelectors(t *testing.T) {
 			if code := c.wait(); code != 41 {
 				t.Fatal(code, c.screen())
 			}
-			if !strings.Contains(c.screen(), tc.guidance) || strings.Contains(c.snapshot(), "Choose a") {
+			if !strings.Contains(c.screen(), "install or enable") || strings.Contains(c.snapshot(), "Choose a") {
 				t.Fatal(c.screen())
 			}
 		})
+	}
+}
+
+// Importers that cannot run are still listed, so their requirements can be
+// inspected.
+func TestManualUnavailableImportersExplainThemselves(t *testing.T) {
+	h := newF6Harness(t)
+	if err := fixtures.SetPackageEnabled(filepath.Join(h.root, "home", "state", "registry.json"), manualProvider, false); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(h.bin, "import")
+	cmd.Env = h.env
+	cmd.Dir = h.dir
+	c := startConsole(t, pty.Winsize{Rows: 24, Cols: 80}, cmd)
+	c.expect("Import context")
+	c.expect("Plugin disabled")
+	c.send(" ") // Space on an unavailable row opens its details
+	c.expect("Requirements")
+	settle()
+	if s := c.screen(); !strings.Contains(s, "Plugin enabled   disabled") || !strings.Contains(s, "github.pull_request   missing") || strings.Contains(s, "Select importer") {
+		t.Fatal(s)
+	}
+	c.send("\x1b")
+	settle() // an Esc followed at once by another key reads as a chord
+	c.send("\x03")
+	if code := c.wait(); code != 20 {
+		t.Fatal(code, c.screen())
+	}
+	if _, err := os.Stat(h.log); !os.IsNotExist(err) {
+		t.Fatal("an unavailable importer ran", err)
 	}
 }
 
@@ -187,7 +216,9 @@ func TestManualSelectionRevalidated(t *testing.T) {
 				c.send("\r")
 				c.expect("Link value")
 			} else {
-				c.expect("Choose an Importer")
+				c.expect("Import context")
+				c.send(" \r")
+				c.expect("Run 1 importer?")
 			}
 			if err := fixtures.SetPackageEnabled(path, manualProvider, false); err != nil {
 				t.Fatal(err)
@@ -195,7 +226,7 @@ func TestManualSelectionRevalidated(t *testing.T) {
 			if command == "link" {
 				c.send("private-stale-value\r")
 			} else {
-				c.send("\r")
+				c.send("\x1b[B\r")
 			}
 			if code := c.wait(); code != 39 {
 				t.Fatal(code, c.screen())

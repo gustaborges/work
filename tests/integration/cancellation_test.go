@@ -57,9 +57,9 @@ func TestCancellationLeavesOneNoticeAndNoMutation(t *testing.T) {
 		c.expect("Archive Works")
 		c.expect("demo  ")
 		c.send(" ")  // check the focused row
-		c.send("\r") // -> confirmation sub-state
-		c.expect("worktree(s) will be destroyed")
-		c.send("\x03") // Ctrl-C from the confirmation
+		c.send("\r") // -> review
+		c.expect("Archive 1 Work?")
+		c.send("\x03") // Ctrl-C from the review
 		if code := c.wait(); code != 20 {
 			t.Fatalf("archive cancel exited %d, want 20\n%s", code, c.screen())
 		}

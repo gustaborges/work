@@ -12,9 +12,9 @@ work archive [WORK...] [--yes] [--force-dirty]
 
 - `WORK...` — one or more **opaque `id`s** (FR-026). Omitted in an interactive terminal →
   the multi-select picker. Omitted non-interactively → exit 2.
-- `--yes` — clears the ordinary confirmation for a non-interactive run (FR-011). Never
-  selects Works. Interactively, the confirmation view is still shown even with `--yes`
-  unless `--yes` is combined with explicit ids… (see *Confirmation*).
+- `--yes` — is the ordinary confirmation (FR-011). It never selects Works: without
+  `WORK...` it is a usage error (exit 2). With explicit ids it skips every screen, in a
+  terminal or not; a dirty Work still needs `--force-dirty`.
 - `--force-dirty` — clears the dirty-worktree guard (FR-013). **Separate** from `--yes`;
   neither implies the other. Required for dirty Works non-interactively; optional
   interactively, where accepting each Work's extra acknowledgement is sufficient.
@@ -25,27 +25,37 @@ work archive [WORK...] [--yes] [--force-dirty]
 1. `git` >= 2.5 on `PATH` — else exit 16.
 2. Projection opened through the rebuild-or-reconcile helper (research R11), transparently.
 
-## Interactive flow (stdin AND stdout are TTYs)
+## Interactive flow (stdin AND stdout are TTYs, without `--yes`)
 
-1. **List** — `projection.ListActive()` (status = in-progress), ordered `last_accessed_at
-   DESC, id DESC`. Empty → `note: no active Works to archive` on stderr, exit 0.
-2. **Multi-select** — picker (research R13), same two-line rows as resume, with a checkbox:
+One full-screen picker holds selection, details and review (ADR-0033). Nothing is
+mutated until it closes with an accepted review.
+
+1. **List** — `projection.ListActive()`. Empty → `note: no active Works to archive` on
+   stderr, exit 0, no picker. Works with uncommitted changes lead; each group is ordered
+   `last_accessed_at DESC, id DESC`.
+2. **Multi-select** — title **Archive Works**; one row per Work:
    ```
-   [ ] <repo-name>  <slug>
-       <relative-time> • <branch>
-   [ ] ...
+   ❯ [ ] <repo-name>  <branch>          ! Uncommitted changes
    ```
-   `Space` toggle · `↑/↓` move · `/` filter · `Enter` → confirmation view · `Ctrl-C` cancel.
-   **Nothing is preselected** (FR-009). `Enter` with nothing checked is a no-op (stays on
-   the list).
-3. **Confirmation view** — lists the checked Works and states: *"N worktree(s) will be
-   destroyed. Snapshots move to `<workspace>/archived/`. Branches are kept."* `Enter` =
-   confirm · `Esc` = back to the list. Nothing changes until confirm (FR-010).
-4. **Dirty acknowledgement + per-Work archive** — before mutation, collect the extra
-   interactive acknowledgements for the selected dirty Works. Accepting **Archive anyway**
-   authorizes that Work without `--force-dirty`; declining **Keep active** leaves it fully
-   active and the batch continues. Then, for each eligible Work, under an advisory lock on its
-   `id` (research R6):
+   The worktree path is added on a second line only when two Works share repository and
+   branch. The focused row's recency (`Opened <relative-time>`) is shown on a reserved
+   line, above the visible range / match count and the selection count.
+   `Space` toggle · `↑/↓` move · `/` filter (`Enter`/`Esc` return to the rows, keeping
+   the query) · `i` details (status, last opened, Work ID, worktree) · `Enter` review ·
+   `Esc` / `Ctrl-C` cancel. **Nothing is preselected** (FR-009). `Enter` with nothing
+   checked is a no-op. Selection survives filtering and details.
+3. **Review** — **Archive N Works?** states *"Archiving removes the selected worktrees
+   and keeps their saved Work context. Branches are kept."*, warns how many have
+   uncommitted changes, and lists the targets. Focus starts on **Keep working**; the
+   accepting choice reads **Review dirty worktrees** when decisions remain, otherwise
+   **Archive**. `Esc` or **Keep working** returns to the list. Nothing changes until
+   accepted (FR-010).
+4. **Dirty acknowledgement** — without `--force-dirty`, one question per dirty Work:
+   **Archive this worktree anyway?**, focus on **Keep active**, the other choice
+   **Archive anyway**. `Esc` returns to the review and discards the answers. Accepting
+   authorizes only that Work; declining leaves it fully active and the batch continues.
+5. **Per-Work archive** — the picker closes and results print as each Work settles.
+   For each eligible Work, under an advisory lock on its `id` (research R6):
    a. **dirty check** — `git -C <worktree> status --porcelain`. If non-empty and not
       covered by `--force-dirty` or that Work's recorded interactive acknowledgement,
       leave the Work **fully active** and continue the batch (FR-013, SC-009). A Work
@@ -61,7 +71,8 @@ work archive [WORK...] [--yes] [--force-dirty]
       `worktree_path = ""` (FR-018).
    Any failure at (b)–(d) before it is accepted → compensate LIFO back to fully active; the
    Work's `outcome = left-active` or `failed`; **other Works are unaffected** (FR-017).
-5. **Reposition + report** — if a just-archived Work's worktree was the caller's current
+   An interrupt does not abandon the remaining Works once execution has begun.
+6. **Reposition + report** — if a just-archived Work's worktree was the caller's current
    directory, write the workspace root to `WORK_CD_FILE` (or print the stderr notice); then
    print the summary.
 
@@ -70,12 +81,13 @@ configuration, or bootstrap state (FR-006, FR-016).
 
 ## Explicit-target flow (`work archive <id...>`)
 
-- The multi-select list is skipped (FR-010).
+- The multi-select list is skipped (FR-010); the picker opens on the review.
 - Unknown ids and already-archived ids are **reported and dropped from the batch** — they do
   not fail the run (FR-019). See *Exit codes*.
-- The applicable **confirmation is still required** (FR-010): interactive → the confirmation
-  view for the resolved Works; non-interactive → `--yes`.
-- Per-Work archive is identical to step 4 above.
+- The applicable **confirmation is still required** (FR-010): interactive → the review for
+  the resolved Works, where `Esc` or **Keep working** cancels (exit 20), unless `--yes`
+  was given; non-interactive → `--yes`.
+- Per-Work archive is identical to step 5 above.
 
 ## Non-interactive flow (stdin OR stdout not a TTY)
 
@@ -84,7 +96,7 @@ configuration, or bootstrap state (FR-006, FR-016).
   exit 2, nothing archived (FR-011).
 - A dirty Work without `--force-dirty` is **skipped** (left active) and reported; it does
   not fail the invocation or the other Works (FR-013).
-- On success: step 4 minus every prompt; stable exit code.
+- On success: step 5 minus every prompt; stable exit code.
 
 ## stdout (success / partial, exit 0)
 
@@ -116,7 +128,7 @@ Works left active (dirty, un-acked) or reported (unknown / already archived) are
 | 0 | `ok` | all confirmed, eligible Works archived (or nothing to archive); Works left active for dirtiness or reported as unknown/already-archived do **not** change this |
 | 2 | `usage` | `--json`; non-interactive missing ids or missing `--yes` |
 | 16 | `bootstrap-failed` | git preflight failed |
-| 20 | `cancelled` | user declined the confirmation / interrupted before the first commit |
+| 20 | `cancelled` | user left the picker, or rejected the review of explicit targets, before the first commit |
 | 22 | `target-archived` | (only when a **single explicit** target is already archived and there is nothing else to do) |
 | 23 | `dirty-worktree` | (only when a **single explicit** target is dirty, non-interactive, no `--force-dirty`) |
 | 24 | `archive-failed` | worktree removal, archived-area move, or snapshot write failed for a Work after its canonical commit and self-heal did not recover; message names the step and the `id` |
@@ -136,7 +148,7 @@ This is the ADR-0018 amendment tracked in the plan (research R5/R10).
 ## Invariants (verified by tests — SC-003, SC-004, SC-005, SC-009)
 
 - **No destructive action before** an interactive confirmation or `--yes` (SC-004): on a
-  decline / SIGINT before step 4b of the first Work, zero worktrees removed, zero snapshots
+  decline / SIGINT before step 5b of the first Work, zero worktrees removed, zero snapshots
   changed, zero dirs moved, zero rows changed.
 - After a full or partial run: exactly the confirmed, eligible Works are archived — their
   worktrees gone, their snapshots readable under `archived/` with `status = archived`, their

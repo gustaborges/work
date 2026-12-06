@@ -18,6 +18,7 @@ ANSI `241`) are removed.
 | `Danger` | `#FF5C7A` | `#B4233F` | the `✘` mark, validation errors, destructive emphasis | glyph / text only |
 | `Muted` | adaptive gray | adaptive gray | descriptions, secondary metadata, scroll position line | plain |
 | `Text` | terminal foreground | terminal foreground | body text | plain (never recoloured) |
+| `Focus` | `#262F33` | `#E1ECEF` | background tint behind the focused picker row; `ANSI256`+ only | none (`❯` carries focus) |
 
 Light variants are contrast-checked against the supported terminals during
 implementation; the values above are the starting point (research R13).

@@ -8,7 +8,6 @@ import (
 	"github.com/gustaborges/work/internal/config"
 	"github.com/gustaborges/work/internal/diag"
 	"github.com/gustaborges/work/internal/extension"
-	"github.com/gustaborges/work/internal/plugin"
 	"github.com/gustaborges/work/internal/present"
 	"github.com/gustaborges/work/internal/projection"
 	"github.com/gustaborges/work/internal/reconcile"
@@ -103,14 +102,9 @@ func recordContextLink(home workhome.Home, c workcontext.Context, entry projecti
 	return db.UpsertWithProvenance(reconcile.SnapshotRow(c.State, c.WorkDir), []projection.Provenance{entry})
 }
 
-// noManualCandidates distinguishes unavailable providers from missing data,
+// noManualCandidates reports that nothing installed offers the manual role,
 // before any selector is opened.
-func noManualCandidates(reg *registry.Registry, role string) error {
-	for _, c := range reg.Effective().Extensions(role) {
-		if c.Manual != nil && role == plugin.RoleImporter {
-			return diag.New(diag.NoEligibleComponent, "no manual Importer has its required inputs; use `work link LINKER VALUE` to associate required links, or supply the provider's declared metadata").WithHint("Check the installed provider's required input declarations before retrying.")
-		}
-	}
+func noManualCandidates(role string) error {
 	return diag.Newf(diag.NoEligibleComponent, "no manual %s is available; install or enable a package declaring a manual %s", role, role).WithHint("Inspect installed packages with `work plugin list`.")
 }
 

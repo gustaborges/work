@@ -61,6 +61,7 @@ func TestTokensColourOffEmitsNoEscapes(t *testing.T) {
 		"Danger":    th.Danger,
 		"Muted":     th.Muted,
 		"Text":      th.Text,
+		"Focus":     th.Focus,
 	} {
 		got := style.Render("x")
 		if got != "x" {
@@ -69,6 +70,15 @@ func TestTokensColourOffEmitsNoEscapes(t *testing.T) {
 		if strings.Contains(got, "\x1b") {
 			t.Errorf("%s colour-off render contains an escape byte: %q", name, got)
 		}
+	}
+}
+
+func TestFocusTintNeedsAt256Colours(t *testing.T) {
+	if got := NewForProfile(colorprofile.TrueColor, true).Focus.Render("x"); !strings.Contains(got, "48;2;") {
+		t.Errorf("true-colour focus carries no background: %q", got)
+	}
+	if got := NewForProfile(colorprofile.ANSI, true).Focus.Render("x"); got != "x" {
+		t.Errorf("16-colour focus = %q, want no tint", got)
 	}
 }
 

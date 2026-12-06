@@ -77,6 +77,10 @@ type Params struct {
 	// previously recorded per-Work acknowledgement. A nil AckDirty leaves a
 	// dirty Work active.
 	AckDirty func(projection.Work) (bool, error)
+	// OnOutcome, when non-nil, receives each Work's result as soon as that Work
+	// is settled, in Rows order and on Run's goroutine. It is called after the
+	// Work's lock is released.
+	OnOutcome func(Outcome)
 	// CallerCWD is the caller's resolved working directory, for reposition-out
 	// detection. Empty disables the check.
 	CallerCWD string
@@ -119,6 +123,9 @@ func Run(ctx context.Context, p Params) (Report, error) {
 		last := i == len(p.Rows)-1
 		o := archiveOne(ctx, p, row, last)
 		rep.Outcomes = append(rep.Outcomes, o)
+		if p.OnOutcome != nil {
+			p.OnOutcome(o)
+		}
 	}
 	if rep.Failed() {
 		var ids []string

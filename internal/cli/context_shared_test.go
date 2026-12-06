@@ -78,15 +78,10 @@ func TestSharedProviderReloadAndStreams(t *testing.T) {
 
 func TestNoManualCandidateGuidance(t *testing.T) {
 	for _, role := range []string{plugin.RoleLinker, plugin.RoleImporter} {
-		err := noManualCandidates(registry.New(), role)
+		err := noManualCandidates(role)
 		if diag.ExitCode(err) != 41 || !strings.Contains(err.Error(), "install or enable") {
 			t.Fatal(err)
 		}
-	}
-	r := installfx.Reg(nil, registry.Component{Provider: installfx.P("manual"), Name: "importer", Role: plugin.RoleImporter, Entrypoint: "importer", Manual: &plugin.Manual{DisplayName: "Import"}, Inputs: []string{"link:github.issue"}})
-	err := noManualCandidates(r, plugin.RoleImporter)
-	if diag.ExitCode(err) != 41 || !strings.Contains(err.Error(), "required inputs") || !strings.Contains(err.Error(), "work link") {
-		t.Fatal(err)
 	}
 }
 

@@ -54,9 +54,11 @@ func TestArchiveMultiSelectAndConfirm(t *testing.T) {
 	c.send(" ")            // check charlie (cursor at row 0)
 	c.send("\x1b[B\x1b[B") // down to alpha
 	c.send(" ")            // check alpha
-	c.send("\r")           // -> confirmation view
-	c.expect("2 worktree(s) will be destroyed")
-	c.expect("Branches are kept")
+	c.send("\r")           // -> review
+	c.expect("Archive 2 Works?")
+	c.expect("keeps their saved Work context")
+	c.send("\x1b") // Esc: back to the list, selection intact
+	c.expect("Enter review 2")
 	c.send("\x03") // Ctrl-C: cancel the whole operation
 	if code := c.wait(); code != 20 {
 		t.Fatalf("cancelling archive exited %d, want 20", code)
@@ -74,8 +76,8 @@ func TestArchiveMultiSelectAndConfirm(t *testing.T) {
 	c2.send("\x1b[B\x1b[B")
 	c2.send(" ")
 	c2.send("\r")
-	c2.expect("2 worktree(s) will be destroyed")
-	c2.send("\r") // confirm
+	c2.expect("Archive 2 Works?")
+	c2.send("\x1b[B\r") // choose Archive
 	c2.expect("work: archived 2 of 2")
 	if code := c2.wait(); code != 0 {
 		t.Fatalf("archive exited %d, want 0", code)
@@ -127,13 +129,13 @@ func TestArchiveExplicitTargetStillConfirms(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Explicit id: no multi-select list, but the confirmation is still shown.
+	// Explicit id: no multi-select list, but the review is still shown.
 	c := newConsole(t, bin, env, "archive", st.Work.ID)
-	c.expect("worktree(s) will be destroyed")
+	c.expect("Archive 1 Work?")
 	if s := c.snapshot(); strings.Contains(s, "[ ]") {
 		t.Errorf("explicit archive rendered the multi-select list:\n%s", s)
 	}
-	c.send("n") // decline
+	c.send("\r") // the review starts on Keep working
 	if code := c.wait(); code != 20 {
 		t.Fatalf("declining the confirmation exited %d, want 20", code)
 	}
@@ -164,10 +166,10 @@ func TestArchiveDirtyExplicitAcknowledgement(t *testing.T) {
 
 	// Neither --yes nor --force-dirty is needed after both TUI confirmations.
 	c := newConsole(t, bin, env, "archive", st.Work.ID)
-	c.expect("1 worktree(s) will be destroyed")
-	c.send("y")
-	c.expect("Archive anyway")
-	c.send("y")
+	c.expect("Archive 1 Work?")
+	c.send("\x1b[B\r") // Review dirty worktrees
+	c.expect("Archive this worktree anyway?")
+	c.send("\x1b[B\r") // Archive anyway
 	c.expect("work: archived 1 of 1")
 	if code := c.wait(); code != 0 {
 		t.Fatalf("archive exited %d, want 0", code)
@@ -215,21 +217,28 @@ func TestArchiveDirtyPickerAcknowledgementsArePerWork(t *testing.T) {
 
 	c := newConsole(t, bin, env, "archive")
 	c.expect("demo  accepted")
-	// Select all four in recency order: accepted, declined, late, clean.
+	// Select all four. Dirty Works lead, each group in recency order:
+	// accepted, declined, late, clean.
 	c.send(" \x1b[B \x1b[B \x1b[B ")
 	c.send("\r")
-	c.expect("4 worktree(s) will be destroyed")
-	c.send("y")
-	c.expect("Archive anyway")
-	c.expect("accepted  (accepted)")
+	c.expect("Archive 4 Works?")
+	c.send("\x1b[B\r") // Review dirty worktrees
+	c.expect("Archive this worktree anyway?")
+	settle()
+	if s := c.screen(); !strings.Contains(s, "demo  accepted") {
+		t.Fatalf("first dirty question is not about accepted:\n%s", s)
+	}
 	// The dirty preflight has finished. A different Work becoming dirty now
 	// must not inherit the acknowledgement for accepted.
 	if err := os.WriteFile(dirtyPath("late"), []byte("late"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c.send("y")
-	c.expect("declined  (declined)")
-	c.send("n")
+	c.send("\x1b[B\r") // Archive anyway
+	settle()
+	if s := c.screen(); !strings.Contains(s, "demo  declined") {
+		t.Fatalf("second dirty question is not about declined:\n%s", s)
+	}
+	c.send("\r") // each question starts on Keep active
 	c.expect("work: archived 2 of 4")
 	if code := c.wait(); code != 0 {
 		t.Fatalf("archive exited %d, want 0", code)
