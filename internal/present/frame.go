@@ -12,10 +12,12 @@ import (
 // every primitive model. Width/height start at a sane default so a model driven
 // without a WindowSizeMsg (unit tests) still renders.
 type baseFrame struct {
-	th   theme.Theme
-	cap  theme.Capability
-	dark bool
-	w, h int
+	th           theme.Theme
+	cap          theme.Capability
+	dark         bool
+	w, h         int
+	screenHeight int  // physical height; wizard controls receive an interior h
+	interior     bool // keep the physical height when a wizard resizes the control
 }
 
 func newBaseFrame(io IO) baseFrame {
@@ -29,6 +31,9 @@ func (f *baseFrame) absorb(msg tea.Msg) bool {
 	switch m := msg.(type) {
 	case tea.WindowSizeMsg:
 		f.w, f.h = m.Width, m.Height
+		if !f.interior {
+			f.screenHeight = m.Height
+		}
 		return true
 	case tea.BackgroundColorMsg:
 		f.dark = m.IsDark()
@@ -38,14 +43,13 @@ func (f *baseFrame) absorb(msg tea.Msg) bool {
 	return false
 }
 
-// rule is a full-width horizontal line in the Primary token, drawn across the
-// top of every wizard screen (contracts/interaction.md §1).
+// rule separates content from footer controls in muted text.
 func (f baseFrame) rule() string {
 	w := f.w
 	if w < 1 {
 		w = 1
 	}
-	return f.th.Primary.Render(strings.Repeat("─", w))
+	return f.th.Muted.Render(strings.Repeat("─", w))
 }
 
 // clamp bounds content to the viewport: every line is truncated to f.w display

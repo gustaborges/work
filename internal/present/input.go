@@ -2,11 +2,11 @@ package present
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // InputSpec describes a single text-entry step. Validate runs the CLI's domain
@@ -233,12 +233,45 @@ func (m inputModel) cursorPos() (tea.Position, bool) {
 	if m.state != inputEditing || m.fatal != nil || m.spec.Secret {
 		return tea.Position{}, false
 	}
-	y := 1 // past the title line
-	if m.spec.Description != "" {
-		y += lineCount(Wrap(m.spec.Description, m.w))
+	head, _, _ := m.inputChrome()
+	_, x := m.inputValue()
+	return tea.Position{X: x, Y: len(head)}, true
+}
+
+func (m inputModel) inputChrome() ([]string, []string, []string) {
+	foot := m.footer([]keyHint{{key: "enter", label: "accept"}, {key: "esc", label: "cancel"}})
+	status := []string{}
+	if m.curErr != "" {
+		status = strings.Split(m.th.Danger.Render("✘ "+ansi.Wrap(m.curErr, max(1, m.w-2), "")), "\n")
+	} else if m.showWait {
+		status = []string{m.th.Muted.Render("⋯ checking…")}
 	}
-	x := DisplayWidth("❯ ") + DisplayWidth(string(m.value[:m.cursorAt]))
-	return tea.Position{X: x, Y: y}, true
+	// Keep the field and controls ahead of long descriptions or validation prose.
+	status = status[:min(len(status), max(0, m.h-len(foot)-2))]
+	head := []string{m.th.Primary.Render(TruncTail(m.spec.Title, m.w))}
+	if m.spec.Description != "" {
+		desc := strings.Split(m.th.Muted.Render(ansi.Wrap(m.spec.Description, max(1, m.w), "")), "\n")
+		head = append(head, desc[:min(len(desc), max(0, m.h-len(foot)-len(status)-2))]...)
+	}
+	return head, status, foot
+}
+
+// Scroll the value horizontally around the edit position, using display cells.
+func (m inputModel) inputValue() (string, int) {
+	shown := string(m.value)
+	before := string(m.value[:m.cursorAt])
+	if m.spec.Secret {
+		shown = strings.Repeat("•", len(m.value))
+		before = strings.Repeat("•", m.cursorAt)
+	}
+	width := max(1, m.w-MarkerSlot)
+	shift := max(0, DisplayWidth(before)-width+1)
+	if shift > 0 {
+		cropped := ansi.TruncateLeft(before, shift, "")
+		shown = cropped + strings.TrimPrefix(shown, before)
+		before = cropped
+	}
+	return TruncTail(shown, width), min(m.w-1, MarkerSlot+DisplayWidth(before))
 }
 
 func (m inputModel) body(width, height int) string {
@@ -247,27 +280,11 @@ func (m inputModel) body(width, height int) string {
 		return ""
 	}
 
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n", m.th.Primary.Render(m.spec.Title))
-	if m.spec.Description != "" {
-		fmt.Fprintf(&b, "%s\n", m.th.Muted.Render(Wrap(m.spec.Description, m.w)))
-	}
-
-	shown := string(m.value)
-	if m.spec.Secret {
-		shown = strings.Repeat("•", len(m.value))
-	}
-	fmt.Fprintf(&b, "❯ %s\n\n", TruncTail(shown, max(m.w-2, 1)))
-
-	switch {
-	case m.curErr != "":
-		fmt.Fprintf(&b, "%s%s", m.th.Danger.Render("✘ "), Wrap(m.curErr, max(m.w-2, 1)))
-	case m.showWait:
-		b.WriteString(m.th.Muted.Render("⋯ checking…"))
-	default:
-		b.WriteString(m.th.Muted.Render("enter accept · esc cancel"))
-	}
-	return b.String()
+	head, status, foot := m.inputChrome()
+	shown, _ := m.inputValue()
+	out := append(head, m.line(true, m.marker(true), styledSegment{shown, m.th.Text}))
+	out = append(out, status...)
+	return strings.Join(append(out, foot...), "\n")
 }
 
 // Input runs an interactive text-entry step and returns the accepted value.

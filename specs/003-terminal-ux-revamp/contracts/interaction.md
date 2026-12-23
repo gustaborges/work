@@ -1,28 +1,30 @@
 # Contract: interactive step lifecycle, geometry, and keys (F2.5)
 
-**Authority**: `docs/prd.md` RF-53–RF-57, RF-64; ADR-0020; ADD §12.2/§12.3; spec
+**Authority**: `docs/prd.md` RF-53–RF-57, RF-64, FR-83; ADR-0020, ADR-0038; ADD §12.2/§12.3; spec
 FR-001–FR-013, FR-030, FR-031; SC-001–SC-004; research R4–R9.
 
-Applies to **every** currently implemented public interactive choice: the `work
-start` path / slug / prefix / base-branch / workspace / confirmation steps, the
-`work resume` recency picker, and the `work archive` multi-select + confirmation +
-dirty-worktree acknowledgement.
+Applies to shared presentation across start/link wizard steps, resume, and the
+plugin, repository and convention managers. Import/archive retain their
+persistent Picker lifecycle under ADR-0037; ADR-0038 shares their presentation
+helpers without changing their rendering or navigation.
 
 ## 1. Full-screen operation (FR-001, ADR-0021)
 
 - Each flow runs as **one** alternate-screen Bubble Tea program (a `present.Wizard`
-  over ordered steps) created with explicit `WithInput` / `WithOutput` bound to the
+  over ordered steps, or a persistent manager/Picker) created with explicit
+  `WithInput` / `WithOutput` bound to the
   CLI's injected streams (`diagnostics.md`, research R14). Alt-screen is set through
   `tea.View{AltScreen: true}` (there is no program option in Bubble Tea v2).
+- The wizard has no top ruler. Its optional journey title, newest complete accepted receipts and active step context remain distinct, using responsive spacing (ADR-0038).
 - A full clear + repaint every frame makes the inline renderer's resize / back-nav
   ghosting structurally impossible (research R21).
 - On exit the primary buffer is restored automatically and the compact
   accepted-step receipts are reprinted to the UI channel, ahead of the command's
   stable stdout (§2, FR-007).
-- `work resume` is a one-step wizard; `work archive` composes selection (when
-  needed), overall confirmation, and its per-Work dirty acknowledgement sequence
-  into one wizard; `work start` composes its path / slug / prefix / base /
-  workspace / confirm steps into one wizard.
+- `work resume` is a one-step wizard; `work start` composes its path / slug /
+  prefix / base / workspace / confirm steps into one wizard. Import/archive use
+  the persistent list/details/review picker and run accepted work after terminal
+  restoration (ADR-0037).
 
 ## 2. Step states and final render (FR-003, FR-005, FR-007, SC-002)
 
@@ -80,7 +82,13 @@ input/select ─────q or Esc──▶ step status.cancelled
 - Every active model tracks `width,height` from `tea.WindowSizeMsg`.
 - The visible list height = `height − reserved`, where `reserved` counts title,
   optional group bar, scroll line, filter line, error line, help line, and any
-  confirmation block.
+  confirmation block. Chrome uses actual rendered heights, including wrapped hints
+  and status. Below 16 terminal rows decorative gaps are removed; below 12 the
+  footer rule is omitted. Active controls take priority over receipt history.
+- Multiline entries have one blank line between entries at normal heights; name
+  and metadata remain together when scrolling. Single-line lists stay compact.
+  The resume selector also separates its heading or filter from the first entry
+  with a blank line whenever space permits, including in compact terminals.
 - **No frame is ever emitted taller than `height`** (content that scrolls into
   scrollback cannot be reclaimed).
 - Content wider than `width` is truncated with `…` using **display width**, never
@@ -99,9 +107,11 @@ text.
 
 - Fixed 2-cell leading slot: `❯ ` focused, `  ` otherwise (equal display width;
   textual, not colour).
-- Focused row: the **primary line** takes `Primary` (bold, plus accent when colour
-  is on); the secondary line is always `Muted`. The fixed `❯ ` marker identifies
-  focus with colour off.
+- Focused row: the name uses bold terminal foreground; the `❯ ` marker uses
+  `Primary`, and metadata stays `Muted`. A quiet `Focus` background spans the row
+  on ANSI256 and true-color terminals; ANSI16 uses marker and bold alone. The
+  fixed textual marker identifies focus with colour off. Warning, error and
+  destructive-action tokens retain their meaning; no reverse-color selection.
 - Fixed 4-cell checkbox slot: `[ ] ` / `[x] `. Checked state and focus state are
   independent.
 - A two-line option moves and styles as one unit; the second line's indent equals
@@ -121,7 +131,11 @@ text.
 | `Ctrl-C` | cancel from anywhere, including during a confirmation or validation | all (FR-011) |
 | `←` / `→` / `Tab` | switch group/tab | grouped selectors |
 
-The active cancellation key is always shown in the on-screen help line.
+The active cancellation key is always shown in the on-screen help. A muted
+separator sits above footer hints. Keys use normal terminal foreground and
+descriptions use `Muted`. Hints wrap only between complete bindings, and screens
+show only bindings supported in their current state; filter entry, text fields,
+choice fields and review authorization each have their own hints.
 
 ## 7. Ctrl-C and transactions (FR-011, FR-013)
 

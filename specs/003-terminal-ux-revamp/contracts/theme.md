@@ -1,7 +1,7 @@
 # Contract: the semantic theme and colour capability (F2.5)
 
 **Authority**: `docs/prd.md` RF-60, RF-61; ADD §12.3; spec FR-023–FR-025; SC-003,
-SC-008; research R13/R16.
+SC-008; ADR-0038; PRD FR-83; research R13/R16.
 
 ## Token set
 
@@ -11,14 +11,14 @@ ANSI `241`) are removed.
 
 | Token | Dark | Light | Used for | With colour OFF |
 |---|---|---|---|---|
-| `Primary` | `#11A8CD` | `#087C99` | titles, focused option, active group/tab, brand gradient start | `bold` only |
-| `Secondary` | `#8B7CF6` | `#5D4CC9` | key hints, secondary emphasis, brand gradient end | plain |
+| `Primary` | `#11A8CD` | `#087C99` | titles, focus marker, active group/tab, brand gradient start | plain |
+| `Secondary` | `#8B7CF6` | `#5D4CC9` | secondary emphasis, brand gradient end | plain |
 | `Success` | `#2DBE8C` | `#167A5B` | the `✔` receipt mark | glyph only |
 | `Warning` | `#D9A521` | `#8A6D1A` | non-fatal notices | text only |
 | `Danger` | `#FF5C7A` | `#B4233F` | the `✘` mark, validation errors, destructive emphasis | glyph / text only |
 | `Muted` | adaptive gray | adaptive gray | descriptions, secondary metadata, scroll position line | plain |
-| `Text` | terminal foreground | terminal foreground | body text | plain (never recoloured) |
-| `Focus` | `#262F33` | `#E1ECEF` | background tint behind the focused picker row; `ANSI256`+ only | none (`❯` carries focus) |
+| `Text` | terminal foreground | terminal foreground | body text, footer keys, bold focused names | plain (never recoloured) |
+| `Focus` | `#262F33` | `#E1ECEF` | background tint behind the focused row; `ANSI256`+ only | none (`❯` carries focus) |
 
 Light variants are contrast-checked against the supported terminals during
 implementation; the values above are the starting point (research R13).
@@ -41,7 +41,8 @@ Evaluated **once per process**, from the UI writer (`cmd.ErrOrStderr()`):
   success/failure are `✔`/`✘` glyphs; multi-select state is `[ ]`/`[x]`. All survive
   colour being off (FR-024, SC-003).
 - **Body text follows the terminal foreground** — it is never painted an accent
-  colour (FR-023).
+  colour (FR-023). Focused names are bold in terminal foreground; metadata and
+  footer descriptions are muted, while footer keys use normal foreground.
 - **Colour OFF ⇒ zero control sequences.** Non-TTY, `NO_COLOR`, and `TERM=dumb`
   output is plain bytes, understandable, and parseable (FR-025, SC-008).
 - `✔` / `✘` fall back to fixed-width ASCII `ok` / `x` only where implementation-phase

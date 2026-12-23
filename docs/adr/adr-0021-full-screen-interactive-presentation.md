@@ -1,6 +1,6 @@
 # ADR-0021: Full-Screen Interactive Presentation for Multi-Step Journeys
 
-**Status:** Accepted
+**Status:** Partially superseded by [ADR-0038](adr-0038-shared-tui-presentation.md) for the wizard top ruler and focused-option presentation; accepted for the remaining lifecycle and boundary decisions.
 
 **Date:** 2026-09-07
 

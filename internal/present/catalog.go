@@ -883,19 +883,73 @@ func (m *catalogModel) formKey(key tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-func (m *catalogModel) focused(text string, active bool) string {
-	if !active {
-		return "  " + text
+func (m *catalogModel) focused(text string, active bool) string { return m.focusRow(text, active) }
+
+func (m *catalogModel) hints() []keyHint {
+	back := "back"
+	if len(m.stack) == 0 && m.screen == catalogList {
+		back = "close"
 	}
-	line := TruncTail("› "+text, max(1, m.w-4))
-	if m.cap.ColorEnabled {
-		return m.th.Primary.Reverse(true).Width(max(1, m.w-4)).Render(line)
+	move := []keyHint{{key: "↑↓", label: "action"}, {key: "Enter", label: "select"}}
+	var hints []keyHint
+	switch m.screen {
+	case catalogList:
+		if m.searching {
+			return []keyHint{{key: "Enter/↓", label: "done"}, {key: "Esc", label: "clear"}, {key: "Ctrl+C", label: "cancel"}}
+		}
+		hints = []keyHint{{key: "↑↓", label: "move"}, {key: "Enter", label: "details"}}
+		if m.selectable() {
+			hints = append(hints, keyHint{key: "Space", label: "mark"})
+		}
+		if len(m.bulk()) > 0 {
+			hints = append(hints, keyHint{key: "a", label: "actions"})
+		}
+		if m.view != viewSources {
+			hints = append(hints, keyHint{key: "f", label: "source"})
+		}
+		hints = append(hints, keyHint{key: "/", label: "search"}, keyHint{key: "r", label: "refresh"})
+		if len(m.stack) == 0 {
+			hints = append(hints, keyHint{key: "←→", label: "view"})
+		}
+		hints = append(hints, keyHint{key: "PgUp/PgDn", label: "scroll"})
+	case catalogDetails:
+		if item, ok := m.item(); ok && len(item.Actions) > 0 {
+			hints = move
+		}
+		hints = append(hints, keyHint{key: "PgUp/PgDn", label: "details"})
+	case catalogMenu:
+		hints = move
+	case catalogForm:
+		hints = []keyHint{{key: "Tab/Shift+Tab", label: "field"}, {key: "Enter", label: "next/review"}}
+		fields := m.visibleFields()
+		if m.field < len(fields) {
+			if len(fields[m.field].Choices) > 0 {
+				hints = append(hints, keyHint{key: "←→/Space", label: "mode"})
+			} else {
+				hints = append(hints, keyHint{key: "←→", label: "cursor"}, keyHint{key: "Ctrl+U", label: "clear"})
+			}
+		}
+	case catalogResult:
+		hints = []keyHint{{key: "PgUp/PgDn", label: "results"}, {key: "Enter", label: "back"}}
+	case catalogReview:
+		hints = move
+		if m.review != nil && len(m.review.Dependencies) > 0 {
+			hints = append(hints, keyHint{key: "Space", label: "authorize"})
+		}
+		hints = append(hints, keyHint{key: "PgUp/PgDn", label: "review"})
 	}
-	return line
+	return append(hints, keyHint{key: "Esc", label: back})
+}
+
+// Keep action focus visible independently of scrollable detail prose.
+func actionWindow(lines []string, cursor, height int) []string {
+	rows := max(1, height)
+	_, offset := clampScroll(cursor, 0, len(lines), rows)
+	return lines[offset:min(len(lines), offset+rows)]
 }
 
 func (m *catalogModel) contentWindow(text string, height int) string {
-	lines := strings.Split(ansi.Hardwrap(text, max(1, m.w-4), false), "\n")
+	lines := strings.Split(ansi.Hardwrap(text, max(1, m.w), false), "\n")
 	m.scroll = min(max(0, m.scroll), max(0, len(lines)-height))
 	end := min(len(lines), m.scroll+height)
 	return strings.Join(lines[m.scroll:end], "\n")
@@ -916,7 +970,7 @@ func (m *catalogModel) itemDetails(item CatalogItem) string {
 		b.WriteString("\n" + m.th.Muted.Render(p.Label+pad) + p.Value)
 	}
 	for _, section := range item.Sections {
-		b.WriteString("\n\n" + m.th.Text.Bold(true).Render(section.Title) + "\n" + section.Content)
+		b.WriteString("\n\n" + m.titleStyle(true).Render(section.Title) + "\n" + section.Content)
 	}
 	return b.String()
 }
@@ -991,59 +1045,68 @@ func (m *catalogModel) View() tea.View {
 	tabs := []string{}
 	for i, label := range labels {
 		if i == active {
-			tabs = append(tabs, m.th.Primary.Bold(true).Underline(true).Render("["+label+"]"))
+			tabs = append(tabs, m.th.Primary.Render("["+label+"]"))
 		} else {
 			tabs = append(tabs, m.th.Muted.Render(label))
 		}
 	}
-	header := m.th.Text.Bold(true).Render(title) + "\n\n" + strings.Join(tabs, "   ") + "\n\n"
-	footer := ""
+	head := m.header(title, "")
+	head = append(head, strings.Join(tabs, "   "))
+	head = append(head, m.spacer()...)
+	foot := m.footer(m.hints())
+	if m.busy {
+		foot = m.footer([]keyHint{{key: "Esc", label: "stop when safe"}})
+	}
 	var body string
 	statusText := m.notice
 	if m.problem != "" {
 		statusText = strings.TrimSpace(m.notice + " " + m.problem)
 	}
-	statusText = ansi.Hardwrap(statusText, max(1, m.w-4), false)
+	if m.busy {
+		statusText = m.working
+	}
+	statusText = ansi.Hardwrap(statusText, max(1, m.w), false)
 	statusLines := strings.Split(statusText, "\n")
 	if len(statusLines) > 2 {
 		statusLines = statusLines[:2]
-		statusLines[1] = TruncTail(statusLines[1]+"…", max(1, m.w-4))
+		statusLines[1] = TruncTail(statusLines[1]+"…", max(1, m.w))
 	}
 	statusText = strings.Join(statusLines, "\n")
-	height := max(1, m.h-10-max(0, len(statusLines)-1))
+	statusHeight := 0
+	if statusText != "" || m.busy {
+		statusHeight = len(statusLines)
+	}
+	height := max(1, m.h-len(head)-len(foot)-statusHeight)
 	switch m.screen {
 	case catalogList:
-		body, footer = m.listBody(height)
+		body = m.listBody(height)
 	case catalogDetails:
-		footer = "↑↓ action · Enter select\nPgUp/PgDn details · Esc back"
 		if item, ok := m.item(); ok {
 			actions := []string{}
 			for i, a := range item.Actions {
 				actions = append(actions, m.focused(a.Label, i == m.action))
 			}
-			body = m.contentWindow(m.itemDetails(item), max(1, height-len(actions)-2)) + "\n\n" + strings.Join(actions, "\n")
+			actions = actionWindow(actions, m.action, max(1, height-1))
+			body = m.contentWindow(m.itemDetails(item), max(1, height-len(actions)-len(m.spacer()))) + "\n" + strings.Join(append(m.spacer(), actions...), "\n")
 		}
 	case catalogMenu:
-		footer = "↑↓ action · Enter select\nEsc back"
 		scope := fmt.Sprintf("Applies to all %d shown", len(m.items()))
 		if n := len(m.picked); n > 0 {
 			scope = fmt.Sprintf("Applies to %d selected", n)
 		}
-		lines := []string{m.th.Muted.Render(scope), ""}
+		lines := []string{m.th.Muted.Render(scope)}
+		lines = append(lines, m.spacer()...)
 		for i, a := range m.bulk() {
 			lines = append(lines, m.focused(a.Label, i == m.action))
 		}
-		body = strings.Join(lines, "\n")
+		body = strings.Join(actionWindow(lines, m.action+1+len(m.spacer()), height), "\n")
 	case catalogForm:
-		footer = "Tab/Shift+Tab field · ←→ cursor · Space mode\nEnter next/review · Esc back"
 		body = m.formBody(height)
 	case catalogResult:
-		footer = "PgUp/PgDn results · Enter or Esc back"
-		body = m.contentWindow(m.result, max(1, height-3)) + "\n\n" + m.focused("Back", true)
+		body = m.contentWindow(m.result, max(1, height-1-len(m.spacer()))) + "\n" + strings.Join(append(m.spacer(), m.focused("Back", true)), "\n")
 	case catalogReview:
-		footer = "↑↓ action · Enter select\nPgUp/PgDn review · Esc back"
 		if m.review != nil {
-			body, footer = m.reviewBody(height)
+			body = m.reviewBody(height)
 		}
 	}
 	status := m.th.Success.Render(statusText)
@@ -1052,7 +1115,6 @@ func (m *catalogModel) View() tea.View {
 	}
 	if m.busy {
 		status = m.th.Muted.Render(m.working)
-		footer = "Please wait; Esc stops the work when it is still safe."
 	}
 	bodyLines := strings.Split(body, "\n")
 	if len(bodyLines) > height {
@@ -1061,24 +1123,17 @@ func (m *catalogModel) View() tea.View {
 	for len(bodyLines) < height {
 		bodyLines = append(bodyLines, "")
 	}
-	text := header + strings.Join(bodyLines, "\n") + "\n\n" + status + "\n" + m.th.Muted.Render(footer)
+	out := append(head, bodyLines...)
+	if statusHeight > 0 {
+		out = append(out, status)
+	}
+	text := strings.Join(append(out, foot...), "\n")
 	view := m.clamp(text)
 	view.AltScreen = true
 	return view
 }
 
-func (m *catalogModel) listBody(height int) (string, string) {
-	footer := "↑↓ select · Enter details · Space mark · a actions · f source\n/ search · r refresh · ←→ view · Esc close"
-	switch m.view {
-	case viewAvailable:
-		footer = "↑↓ select · Enter details · f source\n/ search · r refresh · Esc back"
-	case viewSources:
-		footer = "↑↓ select · Enter details · Space mark · a actions\n/ search · r refresh · ←→ view · Esc close"
-	}
-	if len(m.stack) > 0 {
-		footer = strings.Replace(footer, " · ←→ view", "", 1)
-		footer = strings.Replace(footer, "Esc close", "Esc back", 1)
-	}
+func (m *catalogModel) listBody(height int) string {
 	search := "/ Search…"
 	if m.query != "" || m.searching {
 		search = "/ " + m.query
@@ -1093,9 +1148,24 @@ func (m *catalogModel) listBody(height int) (string, string) {
 	if n := len(m.picked); n > 0 && m.selectable() {
 		stats += fmt.Sprintf(" · %d selected", n)
 	}
-	body := m.th.Muted.Render(search) + "\n" + m.th.Muted.Render(TruncTail(stats, max(1, m.w-4))) + "\n"
+	head := []string{m.th.Muted.Render(TruncTail(search, max(1, m.w))), m.th.Muted.Render(TruncTail(stats, max(1, m.w)))}
+	// Transient feedback must not push the focused item behind the footer.
+	if height < 4 {
+		head = head[:1]
+	}
+	if height < 3 && !m.searching {
+		head = nil
+	}
+	countHeight := 0
 	items := m.items()
-	rows := max(1, height-2)
+	if len(items) > height-len(head) && height-len(head) >= 2 {
+		countHeight = 1
+	}
+	body := strings.Join(head, "\n")
+	if len(head) > 0 {
+		body += "\n"
+	}
+	rows := max(1, height-len(head)-countHeight)
 	m.cursor, m.offset = clampScroll(m.cursor, m.offset, len(items), rows)
 	if len(items) == 0 {
 		switch {
@@ -1131,27 +1201,34 @@ func (m *catalogModel) listBody(height int) (string, string) {
 		}
 		name := TruncTail(e.Name, nameWidth)
 		padding := strings.Repeat(" ", max(1, nameWidth-ansi.StringWidth(name)+2))
-		if i != m.cursor {
-			if e.Installed && e.Enabled {
-				state = m.th.Success.Render(state)
-			} else {
-				state = m.th.Muted.Render(state)
-			}
+		focused := i == m.cursor
+		boxStyle := m.th.Muted
+		if m.picked[e.ID] {
+			boxStyle = m.th.Primary
 		}
-		body += m.focused(mark+" "+name+padding+state, i == m.cursor) + "\n"
+		stateStyle := m.th.Muted
+		if e.Installed && e.Enabled {
+			stateStyle = m.th.Success
+		}
+		body += m.line(focused, m.marker(focused), styledSegment{mark + " ", boxStyle}, styledSegment{name, m.titleStyle(focused)}, styledSegment{padding, m.th.Text}, styledSegment{state, stateStyle}) + "\n"
 	}
-	if len(items) > rows {
-		footer = fmt.Sprintf("%d–%d of %d · PgUp/PgDn scroll\n", m.offset+1, min(len(items), m.offset+rows), len(items)) + footer
+	if len(items) > rows && countHeight > 0 {
+		body += m.th.Muted.Render(fmt.Sprintf("%d–%d of %d", m.offset+1, min(len(items), m.offset+rows), len(items)))
 	}
-	return body, footer
+
+	return body
 }
 
 func (m *catalogModel) formBody(height int) string {
 	fields := m.visibleFields()
 	lines := []string{}
+	focusedLine := 0
 	for i, f := range fields {
 		value := m.values[f.Key]
 		editing := i == m.field
+		if editing {
+			focusedLine = len(lines)
+		}
 		if len(f.Choices) > 0 {
 			if value == "" {
 				value = f.Choices[0]
@@ -1170,20 +1247,25 @@ func (m *catalogModel) formBody(height int) string {
 			}
 			value = before + "█" + string(r[at:])
 		}
-		lines = append(lines, m.focused(f.Label+": "+value, editing), "  "+m.th.Muted.Render(f.Hint), "")
+		lines = append(lines, m.focused(f.Label+": "+value, editing))
+		if f.Hint != "" {
+			lines = append(lines, "  "+m.th.Muted.Render(TruncTail(f.Hint, max(1, m.w-2))))
+		}
+		lines = append(lines, m.spacer()...)
 	}
 	lines = append(lines, m.focused("Review registration", m.field >= len(fields)))
-	at := min(m.field*3, max(0, len(lines)-1))
+	at := focusedLine
+	if m.field >= len(fields) {
+		at = len(lines) - 1
+	}
 	offset := max(0, at-height+1)
 	return strings.Join(lines[offset:min(len(lines), offset+height)], "\n")
 }
 
-func (m *catalogModel) reviewBody(height int) (string, string) {
-	footer := "↑↓ action · Enter select\nPgUp/PgDn review · Esc back"
+func (m *catalogModel) reviewBody(height int) string {
 	controls := []string{m.focused("Back", m.control == 0)}
 	content := m.review.Content
 	if len(m.review.Dependencies) > 0 {
-		footer = "↑↓ action · Enter select · Space authorize\nPgUp/PgDn review · Esc back"
 		content += "\n\nPolicy references to remove:\n" + strings.Join(m.review.Dependencies, "\n")
 		mark := "[ ]"
 		if m.authorized {
@@ -1193,18 +1275,13 @@ func (m *catalogModel) reviewBody(height int) (string, string) {
 	}
 	if m.review.Apply != nil {
 		label := m.focused(m.review.Accept, m.control == len(controls))
-		if m.review.Destructive && m.cap.ColorEnabled {
-			style := m.th.Danger.Bold(true)
-			text := "  " + m.review.Accept
-			if m.control == len(controls) {
-				style = style.Reverse(true).Width(max(1, m.w-4))
-				text = "› " + m.review.Accept
-			}
-			label = style.Render(text)
+		if m.review.Destructive {
+			label = m.line(m.control == len(controls), m.marker(m.control == len(controls)), styledSegment{TruncTail(m.review.Accept, max(1, m.w-MarkerSlot)), m.th.Danger})
 		}
 		controls = append(controls, label)
 	}
-	return m.contentWindow(content, max(1, height-len(controls)-2)) + "\n\n" + strings.Join(controls, "\n"), footer
+	controls = actionWindow(controls, m.control, max(1, height-1))
+	return m.contentWindow(content, max(1, height-len(controls)-len(m.spacer()))) + "\n" + strings.Join(append(m.spacer(), controls...), "\n")
 }
 
 // Catalog runs one terminal lifecycle and never prints receipts. Its caller

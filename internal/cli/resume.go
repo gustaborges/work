@@ -119,10 +119,11 @@ func runResume(cmd *cobra.Command, target string, jsonSet bool) error {
 			}
 		}
 		row, err = present.Select(ctx, pio, present.SelectSpec[worklist.WorkRow]{
-			Title:      "Resume a Work",
-			Filterable: true,
-			Options:    opts,
-			Receipt:    func(o present.Option[worklist.WorkRow]) string { return o.Value.DisplayName },
+			Title:            "Resume a Work",
+			GapBeforeOptions: true,
+			Filterable:       true,
+			Options:          opts,
+			Receipt:          func(o present.Option[worklist.WorkRow]) string { return o.Value.DisplayName },
 		})
 		if err != nil {
 			return err
