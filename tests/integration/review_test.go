@@ -501,3 +501,40 @@ func TestWorkWhileAReviewerIsOpen(t *testing.T) {
 		t.Errorf("plugin disable exited %d: %s", code, errOut)
 	}
 }
+
+const statusLinker = `{"name":"status-linker","role":"linker","key":"scm.pull_request","describe":{}}`
+
+func TestReviewPrune(t *testing.T) {
+	b := newReviewBench(t, statusLinker)
+	if out, _, code := b.run("", b.env, "review", "prune"); code != 0 || out != "work: nothing to prune\n" {
+		t.Fatalf("with no reviews: exited %d: %s", code, out)
+	}
+	for _, status := range []string{"merged", "closed"} {
+		b.review("--yes")
+		id := b.status()["id"].(string)
+		note := filepath.Join(b.area(), "note.md")
+		if err := os.WriteFile(note, []byte("mine"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		// Still open: the check keeps it, and is repeated the next time.
+		out, errOut, code := b.run("", envWith(b.env, "WORK_FIXTURE_STATUS", "open"), "review", "prune")
+		if code != 0 || out != "work: nothing to prune\n" {
+			t.Fatalf("open: exited %d\n%s%s", code, out, errOut)
+		}
+		out, errOut, code = b.run("", b.env, "review", "prune")
+		if code != 67 || out != "work: nothing to prune\n" {
+			t.Fatalf("failed check: exited %d\n%s%s", code, out, errOut)
+		}
+		if _, err := os.Stat(note); err != nil {
+			t.Fatalf("the review is gone: %v", err)
+		}
+
+		out, errOut, code = b.run("", envWith(b.env, "WORK_FIXTURE_STATUS", status), "review", "prune")
+		want := "work: removed review " + id + "  (repo #1)\n"
+		if code != 0 || out != want {
+			t.Fatalf("%s: exited %d\n%s%s", status, code, out, errOut)
+		}
+		b.noArea()
+	}
+}

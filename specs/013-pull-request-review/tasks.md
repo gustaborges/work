@@ -77,8 +77,8 @@ repositories.
 
 **Independent Test**: quickstart step 12.
 
-- [ ] T032 [US3] Create internal/review/prune.go: delete reviews whose saved `scm.pull_request` status is final through `Remove`, skipping a held lock and the current directory, and return what was removed and skipped; cover merged, closed, unchecked, modified, busy and current-directory cases in internal/review/prune_test.go (depends on T014)
-- [ ] T033 [US3] Create internal/cli/review_prune.go per R14 and the contract: check statuses with internal/linkrefresh, prune, print removals and skips, and end with 67 when a check failed; register it in internal/cli/review.go; cover merged since the last check, closed, a failed check, nothing to prune and no terminal in tests/integration/review_test.go (depends on T016, T018, T032)
+- [X] T032 [US3] Create internal/review/prune.go: delete reviews whose saved `scm.pull_request` status is final through `Remove`, skipping a held lock and the current directory, and return what was removed and skipped; cover merged, closed, unchecked, modified, busy and current-directory cases in internal/review/prune_test.go (depends on T014)
+- [X] T033 [US3] Create internal/cli/review_prune.go per R14 and the contract: check statuses with internal/linkrefresh, prune, print removals and skips, and end with 67 when a check failed; register it in internal/cli/review.go; cover merged since the last check, closed, a failed check, nothing to prune and no terminal in tests/integration/review_test.go (depends on T016, T018, T032)
 
 ## Phase 6: Polish
 

@@ -7,7 +7,8 @@
 //
 // The manifest holds only the Starter; tests add the other components. A name
 // starting with "reviewer" is a reviewer, one ending in "-importer" writes a file
-// named after it and one ending in "-linker" finds a ticket. WORK_FIXTURE_FAIL
+// named after it and one ending in "-linker" finds a ticket or, asked about a
+// saved link, reports the status WORK_FIXTURE_STATUS holds. WORK_FIXTURE_FAIL
 // names an Importer that fails. WORK_FIXTURE_REVIEWER makes the reviewer "fail",
 // "read" a line, catch an "interrupt" or "wait" until WORK_FIXTURE_RELEASE exists.
 package main
@@ -140,15 +141,26 @@ func importer(name string) error {
 func linker() error {
 	var in struct {
 		Items []struct {
-			ID string `json:"id"`
+			ID    string `json:"id"`
+			Value string `json:"value"`
 		} `json:"items"`
 	}
 	if err := input(&in); err != nil {
 		return err
 	}
-	answers := []map[string]string{}
+	answers := []map[string]any{}
 	for _, item := range in.Items {
-		answers = append(answers, map[string]string{"id": item.ID, "value": "TICKET-1"})
+		answer := map[string]any{"id": item.ID, "value": "TICKET-1"}
+		if item.Value != "" {
+			status := os.Getenv("WORK_FIXTURE_STATUS")
+			if status == "" {
+				return fmt.Errorf("no status to report")
+			}
+			answer = map[string]any{"id": item.ID, "label": "#" + path.Base(item.Value), "status": map[string]any{
+				"text": status, "tone": "neutral", "final": status == "merged" || status == "closed",
+			}}
+		}
+		answers = append(answers, answer)
 	}
 	return json.NewEncoder(os.Stdout).Encode(map[string]any{"items": answers})
 }

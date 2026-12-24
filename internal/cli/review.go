@@ -58,7 +58,7 @@ func newReviewCmd() *cobra.Command {
 	}
 	cmd.Flags().Bool("yes", false, "rebuild an existing review without asking")
 	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return diag.Wrap(diag.Usage, err, err.Error()) })
-	cmd.AddCommand(newReviewResumeCmd(), newReviewRemoveCmd())
+	cmd.AddCommand(newReviewResumeCmd(), newReviewRemoveCmd(), newReviewPruneCmd())
 	return cmd
 }
 
