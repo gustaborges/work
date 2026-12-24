@@ -136,6 +136,9 @@ func (r *runner) persistLink(ctx context.Context, component registry.Component, 
 	return result.Kept, nil
 }
 
+// FailureToken maps how a component's run failed to its stable warning token.
+func FailureToken(err error, res ipc.Result) string { return classify(err, res) }
+
 // classify maps how a component's run failed to its stable warning token.
 func classify(err error, res ipc.Result) string {
 	switch {

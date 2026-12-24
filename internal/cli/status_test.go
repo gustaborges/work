@@ -155,3 +155,41 @@ func TestStatusExplicitInvalidAndDuplicateTargets(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+func TestStatusShowsSavedLinkDescriptions(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "in-progress", "w")
+	s := statusSnapshot(t, dir, "id", false)
+	now := time.Date(2026, 12, 23, 20, 0, 0, 0, time.UTC)
+	s.SetLink("scm.pull_request", "https://example.test/pr/433", false)
+	s.RecordCheck("scm.pull_request", "#433", &work.LinkStatus{Text: "open", Tone: work.ToneSuccess}, now)
+	s.SetLink("github.issue", "https://example.test/issues/1", true)
+	if err := work.Write(filepath.Join(dir, "work-state.json"), s); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	out, _, err := statusRun(t, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "work: link scm.pull_request https://example.test/pr/433\nwork: link-status scm.pull_request #433 open (checked 2026-12-23T20:00:00Z)\n"
+	if !strings.Contains(out, want) {
+		t.Errorf("output = %q", out)
+	}
+	// A link nobody described gets no status line.
+	if strings.Contains(out, "link-status github.issue") {
+		t.Errorf("output = %q", out)
+	}
+	out, _, err = statusRun(t, context.Background(), "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var view struct {
+		LinkDetails map[string]work.LinkDetails `json:"link_details"`
+	}
+	if err := json.Unmarshal([]byte(out), &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.LinkDetails["scm.pull_request"].Label != "#433" || !view.LinkDetails["github.issue"].Pinned {
+		t.Errorf("link_details = %+v", view.LinkDetails)
+	}
+}

@@ -34,14 +34,14 @@
 **Goal**: find and describe links on demand and save them.
 **Independent test**: with two Works and a fixture Linker, `work refresh` then `work status`.
 
-- [ ] T012 [P] [US1] Create fixture plugin tests/fixtures/plugins/refresh-suite/ (plugin.json + main.go): two Linkers for `scm.pull_request` with `describe` and `refresh:requested`, driven by a script file so tests choose finds, statuses, item errors, delays, and a log of each run's items
-- [ ] T013 [US1] Create internal/linkrefresh/plan.go: from Works, registry and config build per-Linker batches (≤20 items) by the eligibility rules in contracts/linker-protocol.md, resolving discovery and describe inputs before anything runs and setting `may_replace` on unpinned links, with `forced` (all keys, ignore freshness and final) and `due` (only `list_links`, older than freshness, not final) modes; table tests in plan_test.go
-- [ ] T014 [US1] Add `WithInvocations` to internal/adminstate/invocation.go (research R6) with a configurable lock wait; test that committing under a Work lock inside it succeeds and that a concurrent `PublishLink` cannot deadlock
-- [ ] T015 [US1] Create internal/linkrefresh/run.go: run batches with at most 4 processes, merge answers per (Work, key) by qualified name with a warning on conflicting finds, emit one result per item as soon as all its Linkers finished; cancellation kills processes and keeps committed results; tests in run_test.go
-- [ ] T016 [US1] Create internal/linkrefresh/commit.go: under the Work lock re-read the snapshot, apply the data-model.md transitions (including replacement) only if the link is unchanged and the Work still active, record `discover` provenance, never call Importers; return `new`/`was <status>`/`was <label> <status>`/failed per item; tests in commit_test.go including concurrent `work link` and archive (depends on T002)
-- [ ] T017 [US1] Create internal/cli/refresh.go: `work refresh [WORK]...` (IDs here; paths in US3), all targets validated first, `--json` rejected, output, summary, warnings and exit codes exactly per contracts/cli.md; register it in internal/cli/root.go with its help group; update internal/cli/help_test.go and tests/integration/help_inventory.txtar (depends on T011, T013–T016)
-- [ ] T018 [P] [US1] Show `link-status` lines and `link_details` JSON in internal/cli/status.go per contracts/cli.md, with internal/cli/status_test.go and tests/integration/status.txtar
-- [ ] T019 [US1] Integration test tests/integration/refresh.txtar: new, changed, replaced, pinned link kept, unchanged, item error (kept, exit 67), no Linker, damaged snapshot skipped, 21 Works → two runs, 12 Works → one run, no Importer run (depends on T012, T017)
+- [X] T012 [P] [US1] Create fixture plugin tests/fixtures/plugins/refresh-suite/ (plugin.json + main.go): two Linkers for `scm.pull_request` with `describe` and `refresh:requested`, driven by a script file so tests choose finds, statuses, item errors, delays, and a log of each run's items
+- [X] T013 [US1] Create internal/linkrefresh/plan.go: from Works, registry and config build per-Linker batches (≤20 items) by the eligibility rules in contracts/linker-protocol.md, resolving discovery and describe inputs before anything runs and setting `may_replace` on unpinned links, with `forced` (all keys, ignore freshness and final) and `due` (only `list_links`, older than freshness, not final) modes; table tests in plan_test.go
+- [X] T014 [US1] Add `WithInvocations` to internal/adminstate/invocation.go (research R6) with a configurable lock wait; test that committing under a Work lock inside it succeeds and that a concurrent `PublishLink` cannot deadlock
+- [X] T015 [US1] Create internal/linkrefresh/run.go: run batches with at most 4 processes, merge answers per (Work, key) by qualified name with a warning on conflicting finds, emit one result per item as soon as all its Linkers finished; cancellation kills processes and keeps committed results; tests in run_test.go
+- [X] T016 [US1] Create internal/linkrefresh/commit.go: under the Work lock re-read the snapshot, apply the data-model.md transitions (including replacement) only if the link is unchanged and the Work still active, record `discover` provenance, never call Importers; return `new`/`was <status>`/`was <label> <status>`/failed per item; tests in commit_test.go including concurrent `work link` and archive (depends on T002)
+- [X] T017 [US1] Create internal/cli/refresh.go: `work refresh [WORK]...` (IDs here; paths in US3), all targets validated first, `--json` rejected, output, summary, warnings and exit codes exactly per contracts/cli.md; register it in internal/cli/root.go with its help group; update internal/cli/help_test.go and tests/integration/help_inventory.txtar (depends on T011, T013–T016)
+- [X] T018 [P] [US1] Show `link-status` lines and `link_details` JSON in internal/cli/status.go per contracts/cli.md, with internal/cli/status_test.go and tests/integration/status.txtar
+- [X] T019 [US1] Integration test tests/integration/refresh.txtar: new, changed, replaced, pinned link kept, unchanged, item error (kept, exit 67), no Linker, damaged snapshot skipped, 21 Works → two runs, 12 Works → one run, no Importer run (depends on T012, T017)
 
 **Checkpoint**: Story 1 works alone.
 
@@ -81,8 +81,8 @@ Needs only Phase 2 (protocol fixed), so it can run alongside Phases 3 and 4.
 **Goal**: `.` or any path inside a Work names it.
 **Independent test**: run each command with `.` from inside a Work.
 
-- [ ] T036 [US3] Create internal/cli/targets.go: ID first, then `workcontext.Current(path)`, with the four distinct errors of contracts/cli.md; tests in internal/cli/targets_test.go (files, directories, symlinks, source clone, archived)
-- [ ] T037 [US3] Use it in internal/cli/refresh.go (validate all, then run) (depends on T017, T036)
+- [X] T036 [US3] Create internal/cli/targets.go: ID first, then `workcontext.Current(path)`, with the four distinct errors of contracts/cli.md; tests in internal/cli/targets_test.go (files, directories, symlinks, source clone, archived)
+- [X] T037 [US3] Use it in internal/cli/refresh.go (validate all, then run) (depends on T017, T036)
 - [ ] T038 [US3] Use it in internal/cli/status.go, resume.go and archive.go keeping each command's existing outcomes for bad targets; update usage strings and tests/integration/archive_current_dir.txtar, resume_by_id.txtar, status.txtar (depends on T036)
 
 ## Phase 7: Polish and cross-cutting

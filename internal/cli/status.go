@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"unicode"
 
 	"github.com/gustaborges/work/internal/diag"
+	"github.com/gustaborges/work/internal/work"
 	"github.com/gustaborges/work/internal/workcontext"
 	"github.com/spf13/cobra"
 )
@@ -21,6 +23,8 @@ type statusView struct {
 	Branch   string            `json:"branch"`
 	Location string            `json:"location"`
 	Links    map[string]string `json:"links"`
+	// LinkDetails is absent when nothing was ever checked.
+	LinkDetails map[string]work.LinkDetails `json:"link_details,omitempty"`
 }
 
 func newStatusCmd() *cobra.Command {
@@ -82,7 +86,7 @@ func serializeStatus(c workcontext.Context, machine bool) ([]byte, error) {
 	if links == nil {
 		links = map[string]string{}
 	}
-	v := statusView{ID: c.State.Work.ID, Status: c.State.Work.Status, Branch: c.State.Work.Branch, Location: location, Links: links}
+	v := statusView{ID: c.State.Work.ID, Status: c.State.Work.Status, Branch: c.State.Work.Branch, Location: location, Links: links, LinkDetails: c.State.LinkDetails}
 	if machine {
 		b, err := json.Marshal(v)
 		return append(b, '\n'), err
@@ -99,8 +103,27 @@ func serializeStatus(c workcontext.Context, machine bool) ([]byte, error) {
 	}
 	for _, key := range keys {
 		fmt.Fprintf(&out, "work: link %s %s\n", statusText(key), statusText(v.Links[key]))
+		if line := linkStatusLine(v.LinkDetails[key]); line != "" {
+			fmt.Fprintf(&out, "work: link-status %s %s\n", statusText(key), line)
+		}
 	}
 	return out.Bytes(), nil
+}
+
+// linkStatusLine renders what was saved about a link, or "" when nothing but
+// the check time is known and there is nothing to report.
+func linkStatusLine(d work.LinkDetails) string {
+	var parts []string
+	if d.Label != "" {
+		parts = append(parts, d.Label)
+	}
+	if d.Status != nil {
+		parts = append(parts, d.Status.Text)
+	}
+	if d.CheckedAt != "" {
+		parts = append(parts, "(checked "+d.CheckedAt+")")
+	}
+	return statusText(strings.Join(parts, " "))
 }
 
 // statusText keeps each human record on one terminal-safe line without

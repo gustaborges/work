@@ -268,6 +268,10 @@ func (w Warning) WithCause(cause error) Warning {
 
 // FormatWarning renders the single non-interactive stderr line
 // "warning: <token>: <alias>/<name> (<operation>) for Work <id>: <summary>".
+// A failure that spans several Works names none.
 func FormatWarning(w Warning) string {
+	if w.Work == "" {
+		return fmt.Sprintf("warning: %s: %s (%s): %s", w.Token, w.Component, w.Operation, w.Summary)
+	}
 	return fmt.Sprintf("warning: %s: %s (%s) for Work %s: %s", w.Token, w.Component, w.Operation, w.Work, w.Summary)
 }
