@@ -36,7 +36,7 @@ func Contract() Descriptor {
 		}
 		sort.Slice(d.Types[t.Name()], func(i, j int) bool { return d.Types[t.Name()][i].Name < d.Types[t.Name()][j].Name })
 	}
-	for _, v := range []any{StarterInput{}, StarterResponse{}, LocatorInput{}, LocatorResponse{}, LinkerInput{}, LinkerResponse{}, ImporterInput{}} {
+	for _, v := range []any{StarterInput{}, StarterResponse{}, LocatorInput{}, LocatorResponse{}, LinkerInput{}, LinkerResponse{}, ImporterInput{}, BacklogDiscoverInput{}, BacklogDiscoverResponse{}, BacklogListInput{}, BacklogListResponse{}} {
 		visit(reflect.TypeOf(v))
 	}
 	return d

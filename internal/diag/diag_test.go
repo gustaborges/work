@@ -71,6 +71,10 @@ func TestCategoryTable(t *testing.T) {
 		{SkillRecoveryRequired, "skill-recovery-required", 64},
 		{SkillCleanupPending, "skill-cleanup-pending", 65},
 		{SkillIOFailed, "skill-io-failed", 66},
+		{BacklogProviderFailed, "backlog-provider-failed", 67},
+		{BacklogUnavailable, "backlog-unavailable", 68},
+		{BacklogConfigInvalid, "backlog-config-invalid", 69},
+		{BacklogCursorInvalid, "backlog-cursor-invalid", 70},
 	}
 
 	if len(want) != len(All) {

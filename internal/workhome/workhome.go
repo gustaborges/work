@@ -99,6 +99,9 @@ func (h Home) EnsureLayout() error {
 // AdministrationFile is the stable/pending epoch control; absent means epoch 0.
 func (h Home) AdministrationFile() string { return filepath.Join(h.StateDir(), "administration.json") }
 
+// BacklogsFile is the per-repository backlog personalization document.
+func (h Home) BacklogsFile() string { return filepath.Join(h.StateDir(), "repository_backlogs.json") }
+
 // LifecycleFile records initialization, policy handling and default removal
 // outside any removable package directory.
 func (h Home) LifecycleFile() string      { return filepath.Join(h.StateDir(), "lifecycle.json") }

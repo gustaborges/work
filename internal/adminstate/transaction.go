@@ -356,10 +356,10 @@ func committedError(err error) error {
 
 // imageNames is the finite allowlist of JSON state a journal may rewrite. The
 // order matches modelBytes and is part of the on-disk journal vocabulary.
-var imageNames = []string{"config", "registry", "memory", "lifecycle", "catalogs"}
+var imageNames = []string{"config", "registry", "memory", "lifecycle", "catalogs", "backlogs"}
 
 func modelBytes(s *Snapshot) ([][]byte, error) {
-	values := []any{s.Config, s.Registry, s.Memory, s.Lifecycle, s.Catalogs}
+	values := []any{s.Config, s.Registry, s.Memory, s.Lifecycle, s.Catalogs, s.Backlogs}
 	result := make([][]byte, len(values))
 	for i, v := range values {
 		b, e := json.MarshalIndent(v, "", "  ")
@@ -382,6 +382,8 @@ func statePath(h workhome.Home, name string) string {
 		return h.LifecycleFile()
 	case "catalogs":
 		return h.CatalogsFile()
+	case "backlogs":
+		return h.BacklogsFile()
 	}
 	return ""
 }

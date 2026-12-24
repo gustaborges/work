@@ -1,4 +1,4 @@
-// Package plugin parses and validates plugin.json for all four component roles,
+// Package plugin parses and validates plugin.json for every component role,
 // including the Importer and Linker activation declarations (events, Starter
 // restrictions, manual availability and inputs).
 package plugin
@@ -104,9 +104,10 @@ const (
 	RoleRepositoryLocator = "repository-locator"
 	RoleImporter          = "importer"
 	RoleLinker            = "linker"
+	RoleBacklogProvider   = "backlog-provider"
 )
 
-var validRoles = []string{RoleStarter, RoleRepositoryLocator, RoleImporter, RoleLinker}
+var validRoles = []string{RoleStarter, RoleRepositoryLocator, RoleImporter, RoleLinker, RoleBacklogProvider}
 
 // allComponentKeys is every key any role may carry. A component key outside this
 // set is invalid regardless of role (this is where invocation, type,
@@ -151,6 +152,11 @@ var roleRules = map[string]roleRule{
 		allowed:   []string{"discover", "manual", "runtime"},
 		forbidden: []string{"pattern", "accepts", "display_name", "description", "on", "inputs"},
 		anyOf:     [][]string{{"discover", "manual"}},
+	},
+	RoleBacklogProvider: {
+		required:  []string{"name", "role", "entrypoint"},
+		allowed:   []string{"runtime", "display_name", "description"},
+		forbidden: []string{"pattern", "accepts", "on", "manual", "inputs", "key", "discover"},
 	},
 }
 

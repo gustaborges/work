@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 
+	"github.com/gustaborges/work/internal/backlogstate"
 	"github.com/gustaborges/work/internal/config"
 	"github.com/gustaborges/work/internal/diag"
 	"github.com/gustaborges/work/internal/marketplace"
@@ -38,6 +39,7 @@ type Snapshot struct {
 	Memory     *repoconv.Store
 	Lifecycle  *Lifecycle
 	Catalogs   *marketplace.State
+	Backlogs   *backlogstate.Store
 	Inspection map[string]string
 }
 
@@ -132,6 +134,10 @@ func load(h workhome.Home) (*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
+	backlogs, err := backlogstate.Load(h.BacklogsFile())
+	if err != nil {
+		return nil, diag.Wrap(diag.BootstrapFailed, err, "cannot read the repository backlog settings")
+	}
 	inspection := map[string]string{}
 	for _, p := range reg.Packages {
 		status := "ready"
@@ -150,5 +156,5 @@ func load(h workhome.Home) (*Snapshot, error) {
 		inspection[p.ID()] = status
 	}
 	annotateRevisions(reg)
-	return &Snapshot{Config: cfg, Registry: reg, Memory: mem, Lifecycle: life, Catalogs: cats, Inspection: inspection}, nil
+	return &Snapshot{Config: cfg, Registry: reg, Memory: mem, Lifecycle: life, Catalogs: cats, Backlogs: backlogs, Inspection: inspection}, nil
 }
