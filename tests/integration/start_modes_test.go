@@ -259,3 +259,39 @@ func readSnapshot(t *testing.T, path string) snapshotStateFull {
 	}
 	return s
 }
+
+// `work start` never offers review: the Mode step lists only the other modes,
+// and a Starter offering nothing but review behaves like one offering none.
+func TestStartNeverOffersReview(t *testing.T) {
+	for mode, wantStep := range map[string]bool{"review-offered": true, "review-only": false} {
+		t.Run(mode, func(t *testing.T) {
+			bin, env, _, ws := startModesFixture(t)
+			env = append(env, "WORK_FIXTURE_MODE="+mode)
+
+			c := newConsole(t, bin, env, "start", "demo-pr-1", "--workspace", ws, "--slug", "x", "--yes")
+			if wantStep {
+				c.expect("Mode")
+				c.send("\r") // "fork" is the only mode left
+			}
+			c.expect("Convention")
+			c.send("\r")
+			c.expect("Branch prefix")
+			c.send("\r")
+			c.expect("work: created ")
+			if code := c.wait(); code != 0 {
+				t.Fatalf("exited %d, want 0\n%s", code, c.screen())
+			}
+			if screen := c.screen(); !wantStep && strings.Contains(screen, "Mode") {
+				t.Errorf("unexpected mode choice:\n%s", screen)
+			}
+			want := "new"
+			if wantStep {
+				want = "fork"
+			}
+			st := readSnapshot(t, filepath.Join(globOneInProgress(t, ws, "demo-pr-1_*x"), "work-state.json"))
+			if st.Work.StartMode != want {
+				t.Errorf("start_mode = %q, want %q", st.Work.StartMode, want)
+			}
+		})
+	}
+}

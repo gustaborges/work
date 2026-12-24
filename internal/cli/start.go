@@ -273,7 +273,9 @@ func runStart(cmd *cobra.Command, source string, f startFlags) error {
 			return present.Fatal(err)
 		}
 		starterBaseBranch = res.Reference.BaseBranch
-		starterStartModes = res.Reference.StartModes
+		// Review is offered only by `work review`; a list left empty counts as
+		// absent.
+		starterStartModes = slices.DeleteFunc(slices.Clone(res.Reference.StartModes), func(m string) bool { return m == work.StartModeReview })
 		starterResponse = res.Reference
 		if res.Path != "" {
 			repoPath, repoName = res.Path, res.Name

@@ -46,5 +46,13 @@ func run(stdin io.Reader, stdout io.Writer) error {
 			"contribution": map[string]any{"links": map[string]string{"scm.pull_request": "https://example.test/contribution"}},
 		}
 	}
+	switch os.Getenv("WORK_FIXTURE_MODE") {
+	case "review-only":
+		out["start_modes"] = []string{"review"}
+		out["modes"] = map[string]any{"review": map[string]any{}}
+	case "review-offered":
+		out["start_modes"] = []string{"review", "fork"}
+		out["modes"] = map[string]any{"review": map[string]any{"head_ref": 1}}
+	}
 	return json.NewEncoder(stdout).Encode(out)
 }

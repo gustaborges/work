@@ -113,11 +113,13 @@ type ModeContext struct {
 // emits is reachable through this type.
 //
 // Modes holds the per-creation-mode overrides already decoded by Invoke: names
-// are limited to new, contribution and fork and every entry is well formed.
-// Their keys are not yet checked against the publishing plugin; that is
-// ValidateResponse's job.
+// are limited to new, contribution, fork and review and every entry is well
+// formed. Their keys are not yet checked against the publishing plugin; that is
+// ValidateResponse's job. Review holds what modes.review says beyond its links
+// and metadata, and is nil without one; ValidateReview checks it.
 type Reference struct {
 	Modes        map[string]ModeContext
+	Review       *ReviewMode
 	Path         string
 	GitFetchURLs []string
 	Name         string
@@ -143,11 +145,13 @@ func Invoke(pluginsDir string, c registry.Component, arg string) (Reference, err
 	if err != nil {
 		return Reference{}, err
 	}
+	review := decodeReview(resp.Modes)
 	// Only the typed fields are consumed; any extra key the subprocess
 	// emitted is deliberately ignored: nothing a Starter says can influence
 	// core-governed Work state.
 	return Reference{
 		Modes:        modes,
+		Review:       review,
 		Path:         resp.Repository.Path,
 		GitFetchURLs: resp.Repository.GitFetchURLs,
 		Name:         resp.Repository.Name,
@@ -176,7 +180,7 @@ func ValidateResponse(ref Reference, owner string) error {
 	hasContribution := false
 	for _, m := range ref.StartModes {
 		switch m {
-		case work.StartModeFork:
+		case work.StartModeFork, work.StartModeReview:
 		case work.StartModeContribution:
 			hasContribution = true
 		default:
@@ -288,7 +292,7 @@ func decodeModes(raw json.RawMessage) (map[string]ModeContext, error) {
 	}
 	out := make(map[string]ModeContext, len(entries))
 	for _, name := range slices.Sorted(maps.Keys(entries)) {
-		if name != "new" && name != "contribution" && name != "fork" {
+		if name != "new" && name != "contribution" && name != "fork" && name != "review" {
 			return nil, structurallyInvalid("the Starter returned invalid mode name %q", name)
 		}
 		value := bytes.TrimSpace(entries[name])

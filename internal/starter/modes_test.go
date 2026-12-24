@@ -133,3 +133,80 @@ func TestImplicitNewMode(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func reviewReference(t *testing.T, review string) Reference {
+	t.Helper()
+	raw := json.RawMessage(`{"review":` + review + `}`)
+	modes, err := decodeModes(raw)
+	if err != nil {
+		t.Fatalf("decodeModes: %v", err)
+	}
+	return Reference{StartModes: []string{"contribution", "review"}, Modes: modes, Review: decodeReview(raw)}
+}
+
+const validReview = `{
+  "links": {"scm.pull_request": "https://github.com/owner/repo/pull/1"},
+  "meta": {"scm.pull_request.title": "A title", "scm.pull_request.author": "octocat"},
+  "repository": {"git_fetch_urls": ["https://github.com/owner/repo.git"], "name": "repo"},
+  "name": "pr-1", "head_ref": "refs/pull/1/head", "head_branch": "feature/x", "target_branch": "main"
+}`
+
+func TestValidateReviewAcceptsContractExample(t *testing.T) {
+	ref := reviewReference(t, validReview)
+	m, err := ValidateReview(ref)
+	if err != nil {
+		t.Fatalf("ValidateReview: %v", err)
+	}
+	if m.HeadRef != "refs/pull/1/head" || m.Branch() != "feature/x" || m.Repository.Name != "repo" {
+		t.Errorf("got %+v", m)
+	}
+	merged := MergeMode(ref, "review")
+	if merged.Links["scm.pull_request"] == "" || merged.Meta[ReviewTitleKey] != "A title" {
+		t.Errorf("review maps not overlaid: %+v %+v", merged.Links, merged.Meta)
+	}
+}
+
+func TestValidateReviewNamesTheFirstBadField(t *testing.T) {
+	cases := map[string]struct{ old, new, field string }{
+		"no link":          {`"scm.pull_request": "https://github.com/owner/repo/pull/1"`, ``, "scm.pull_request"},
+		"no repository":    {`{"git_fetch_urls": ["https://github.com/owner/repo.git"], "name": "repo"}`, `{}`, "repository"},
+		"repository type":  {`{"git_fetch_urls": ["https://github.com/owner/repo.git"], "name": "repo"}`, `"repo"`, "repository"},
+		"no head ref":      {`"head_ref": "refs/pull/1/head",`, ``, "head_ref"},
+		"short head ref":   {`refs/pull/1/head`, `pull/1/head`, "head_ref"},
+		"refspec head ref": {`refs/pull/1/head`, `refs/a:refs/b`, "head_ref"},
+		"no target":        {`, "target_branch": "main"`, ``, "target_branch"},
+		"bad target":       {`"target_branch": "main"`, `"target_branch": "a..b"`, "target_branch"},
+		"bad head branch":  {`"feature/x"`, `"a b"`, "head_branch"},
+		"name type":        {`"pr-1"`, `7`, "name"},
+		"title type":       {`"A title"`, `7`, "title"},
+		"author control":   {`"octocat"`, `"a\u001bb"`, "author"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := ValidateReview(reviewReference(t, strings.Replace(validReview, tc.old, tc.new, 1)))
+			if diag.ExitCode(err) != diag.StarterResponseInvalid.Code || !strings.Contains(err.Error(), tc.field) {
+				t.Errorf("err = %v, want starter-response-invalid naming %q", err, tc.field)
+			}
+		})
+	}
+}
+
+func TestValidateReviewUnsupportedAndAbsent(t *testing.T) {
+	ref := reviewReference(t, validReview)
+	ref.StartModes = []string{"fork"}
+	if _, err := ValidateReview(ref); diag.ExitCode(err) != diag.ReviewUnsupported.Code {
+		t.Errorf("err = %v, want review-unsupported", err)
+	}
+	if _, err := ValidateReview(Reference{StartModes: []string{"review"}}); diag.ExitCode(err) != diag.StarterResponseInvalid.Code {
+		t.Errorf("err = %v, want starter-response-invalid", err)
+	}
+}
+
+// A Starter whose review description is incomplete must still work for start.
+func TestValidateResponseIgnoresReviewOnlyFields(t *testing.T) {
+	ref := reviewReference(t, `{"head_ref": 3}`)
+	ref.StartModes = []string{"review"}
+	if err := ValidateResponse(ref, "sample"); err != nil {
+		t.Errorf("ValidateResponse: %v", err)
+	}
+}
