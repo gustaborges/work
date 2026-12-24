@@ -27,6 +27,18 @@ type SelectSpec[T any] struct {
 	// Open, when set, lets "o" open the focused row's Column.URL. It runs off
 	// the UI loop and returns a notice to show, or "".
 	Open func(url string) string
+	// EnterLabel names what Enter does in the key hints; empty means "select".
+	EnterLabel string
+	// Alternate, when set, is a second action on the focused row. Its key types
+	// into the filter while filtering.
+	Alternate *Action
+	// alternated records that the alternate action chose the row.
+	alternated *bool
+}
+
+// Action is a key and the word the hints show for it.
+type Action struct {
+	Key, Label string
 }
 
 type selectModel[T any] struct {
@@ -110,11 +122,18 @@ func (m selectModel[T]) listChrome() ([]string, []string) {
 		head = append(head, m.tabBar())
 		head = append(head, m.spacer()...)
 	}
-	hints := []keyHint{{key: "↑/↓", label: "move"}, {key: "enter", label: "select"}}
+	enter := m.spec.EnterLabel
+	if enter == "" {
+		enter = "select"
+	}
+	hints := []keyHint{{key: "↑/↓", label: "move"}, {key: "enter", label: enter}}
 	if m.filtering {
 		head = append(head, m.th.Text.Render("/ "+TruncTail(m.filter, max(1, m.w-3))+"█"))
 		hints = append(hints, keyHint{key: "esc", label: "clear filter"}, keyHint{key: "ctrl+c", label: "cancel"})
 	} else {
+		if a := m.spec.Alternate; a != nil {
+			hints = append(hints, keyHint{key: a.Key, label: a.Label})
+		}
 		if m.spec.Filterable {
 			hints = append(hints, keyHint{key: "/", label: "filter"})
 		}
@@ -247,6 +266,14 @@ func (m selectModel[T]) handleKey(key tea.KeyPressMsg) (stepModel, tea.Cmd) {
 		return m, nil
 	}
 
+	if a := m.spec.Alternate; a != nil && s == a.Key {
+		next, cmd := m.choose()
+		if chosen := next.(selectModel[T]); chosen.state == listCompleted && m.spec.alternated != nil {
+			*m.spec.alternated = true
+		}
+		return next, cmd
+	}
+
 	switch s {
 	case "q", "esc":
 		m.state = listCancelled
@@ -362,6 +389,14 @@ func (m selectModel[T]) tabBar() string {
 		}
 	}
 	return strings.Join(parts, "  ")
+}
+
+// SelectAction is Select for a spec with an alternate action: it also reports
+// whether the alternate, rather than Enter, chose the value.
+func SelectAction[T any](ctx context.Context, io IO, spec SelectSpec[T]) (value T, alternate bool, err error) {
+	spec.alternated = &alternate
+	value, err = Select(ctx, io, spec)
+	return value, alternate, err
 }
 
 // Select runs a single-choice step and returns the chosen option's Value.

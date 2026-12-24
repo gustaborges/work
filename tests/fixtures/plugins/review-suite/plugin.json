@@ -1,0 +1,13 @@
+{
+  "name": "review-suite",
+  "version": "1.0.0",
+  "components": [
+    {
+      "name": "review-starter",
+      "role": "starter",
+      "entrypoint": "starter",
+      "pattern": "^https://forge\\.test/.+/pull/[0-9]+$"
+    }
+  ],
+  "conventions": []
+}

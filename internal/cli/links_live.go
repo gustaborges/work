@@ -100,11 +100,10 @@ func openNotice(address string, err error) string {
 }
 
 // startListLinks computes the column of each row from its saved link and starts
-// rechecking the stale ones. It waits for no plugin: results arrive on updates.
-// Failures are silent. The caller must call stop once the list is closed, before
-// it acts on a Work; rows must already have their links attached.
-func startListLinks(ctx context.Context, errOut io.Writer, home workhome.Home, cfg *config.Config, rows []worklist.WorkRow) *listLinks {
-	keys := cfg.ListedLinks()
+// rechecking the stale ones of keys. It waits for no plugin: results arrive on
+// updates. Failures are silent. The caller must call stop once the list is
+// closed, before it acts on a Work; rows must already have their links attached.
+func startListLinks(ctx context.Context, errOut io.Writer, home workhome.Home, cfg *config.Config, keys []string, rows []worklist.WorkRow) *listLinks {
 	l := &listLinks{columns: map[string]present.Column{}, errOut: errOut}
 
 	state := map[string]linkRow{}
@@ -116,7 +115,7 @@ func startListLinks(ctx context.Context, errOut io.Writer, home workhome.Home, c
 		state[r.ID] = row
 	}
 
-	plan := duePlan(ctx, home, cfg, rows)
+	plan := duePlan(ctx, home, cfg, keys, rows)
 	for _, c := range plan.Checks {
 		row := state[c.Work.State.Work.ID]
 		// The snapshot also holds listed keys the row did not have to show.
@@ -144,8 +143,7 @@ func startListLinks(ctx context.Context, errOut io.Writer, home workhome.Home, c
 
 // duePlan selects the listed links that need rechecking. Anything that cannot
 // be read leaves its Work out.
-func duePlan(ctx context.Context, home workhome.Home, cfg *config.Config, rows []worklist.WorkRow) linkrefresh.Plan {
-	keys := cfg.ListedLinks()
+func duePlan(ctx context.Context, home workhome.Home, cfg *config.Config, keys []string, rows []worklist.WorkRow) linkrefresh.Plan {
 	if len(keys) == 0 {
 		return linkrefresh.Plan{}
 	}

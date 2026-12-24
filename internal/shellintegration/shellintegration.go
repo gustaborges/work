@@ -67,13 +67,23 @@ func WriteTargetPath(absWorktree string) error {
 // it never claims a directory change happened and prints the real worktree
 // path on its own line.
 func ReportNoIntegration(w io.Writer, absWorktree, detectedShell string) {
+	reportNotMoved(w, "new worktree", "worktree path", absWorktree, detectedShell)
+}
+
+// ReportFolderNotMoved is ReportNoIntegration for a destination that is not a
+// worktree.
+func ReportFolderNotMoved(w io.Writer, dir, detectedShell string) {
+	reportNotMoved(w, "folder", "folder path", dir, detectedShell)
+}
+
+func reportNotMoved(w io.Writer, what, pathName, path, detectedShell string) {
 	shell := detectedShell
 	if _, ok := snippetFile[shell]; !ok {
 		shell = "bash"
 	}
-	fmt.Fprintln(w, "note: this shell session was not moved into the new worktree.")
-	fmt.Fprintln(w, "note: worktree path:")
-	fmt.Fprintln(w, absWorktree)
+	fmt.Fprintf(w, "note: this shell session was not moved into the %s.\n", what)
+	fmt.Fprintf(w, "note: %s:\n", pathName)
+	fmt.Fprintln(w, path)
 	fmt.Fprintln(w, "note: to move automatically next time, add this to your shell startup file:")
 	fmt.Fprintf(w, "      eval \"$(work shell-init %s)\"\n", shell)
 	if detectedShell == "" || shell != detectedShell {

@@ -202,3 +202,34 @@ func allEqual(a []int, v int) bool {
 	}
 	return len(a) > 0
 }
+
+func TestSelectAlternateAction(t *testing.T) {
+	var alternated bool
+	spec := SelectSpec[string]{
+		Title: "Resume a Review", Options: branchOptions(), Filterable: true,
+		EnterLabel: "go", Alternate: &Action{Key: "r", Label: "review"}, alternated: &alternated,
+	}
+	m := testSelectModel(spec)
+	if v := stepBody(m); !strings.Contains(v, "go") || !strings.Contains(v, "review") {
+		t.Errorf("hints lack the actions:\n%s", v)
+	}
+
+	next, _ := m.Update(press("r"))
+	got := next.(selectModel[string])
+	if got.state != listCompleted || !alternated || got.status().answer != "origin/main" {
+		t.Errorf("r: state %v, alternate %v, answer %v", got.state, alternated, got.status().answer)
+	}
+
+	alternated = false
+	next, _ = m.Update(press("enter"))
+	if got := next.(selectModel[string]); got.state != listCompleted || alternated {
+		t.Errorf("enter: state %v, alternate %v", got.state, alternated)
+	}
+
+	// While filtering, the key is text.
+	next, _ = m.Update(press("/"))
+	next, _ = next.(selectModel[string]).Update(press("r"))
+	if got := next.(selectModel[string]); got.state == listCompleted || got.filter != "r" || alternated {
+		t.Errorf("filtering: state %v, filter %q, alternate %v", got.state, got.filter, alternated)
+	}
+}

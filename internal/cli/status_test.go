@@ -73,7 +73,7 @@ func TestStatusView(t *testing.T) {
 			if err := json.Unmarshal([]byte(out), &v); err != nil {
 				t.Fatal(err)
 			}
-			if len(v) != 5 {
+			if len(v) != 7 || string(v["start_mode"]) != `"contribution"` || string(v["base_branch"]) != `"main"` {
 				t.Fatalf("fields: %s", out)
 			}
 			var links map[string]string

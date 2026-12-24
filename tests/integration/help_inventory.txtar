@@ -13,6 +13,7 @@ stdout '(?m)^Daily Commands:$'
 stdout '(?m)^  archive '
 stdout -count=1 '(?m)^  refresh '
 stdout '(?m)^  resume '
+stdout -count=1 '(?m)^  review '
 stdout '(?m)^  start '
 
 # The Setup group lists shell-init and completion.

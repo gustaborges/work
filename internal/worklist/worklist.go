@@ -5,6 +5,7 @@ import (
 
 	"github.com/gustaborges/work/internal/projection"
 	"github.com/gustaborges/work/internal/reltime"
+	"github.com/gustaborges/work/internal/starter"
 	workstate "github.com/gustaborges/work/internal/work"
 )
 
@@ -29,6 +30,11 @@ type WorkRow struct {
 	RelativeTime string
 	// Link is the Work's first listed link, or nil. AttachLinks fills it.
 	Link *Link
+	// Review marks a disposable review, which only the review commands list.
+	Review bool
+	// Title and Author describe the reviewed pull request, when its Starter
+	// said; only ListReviews fills them.
+	Title, Author string
 }
 
 // Link is a saved link of a Work with what is known about it.
@@ -68,6 +74,9 @@ const (
 	NotFound Outcome = "not-found"
 	// Archived: the id names an archived Work (a valid Work, but not resumable).
 	Archived Outcome = "archived"
+	// Review: the id names a review, which work resume and work archive do not
+	// accept.
+	Review Outcome = "review"
 )
 
 // List returns the Work rows for the pickers, most-recently-accessed first with
@@ -89,6 +98,26 @@ func List(db *projection.DB, includeArchived bool) ([]WorkRow, error) {
 		return nil, err
 	}
 	return Rows(works, time.Now().UTC()), nil
+}
+
+// ListReviews returns the review rows, most-recently-accessed first, each with
+// the pull request's title and author read from its snapshot. A snapshot that
+// cannot be read leaves them empty.
+func ListReviews(db *projection.DB) ([]WorkRow, error) {
+	works, err := db.ListReviews()
+	if err != nil {
+		return nil, err
+	}
+	rows := Rows(works, time.Now().UTC())
+	for i := range rows {
+		state, err := workstate.Read(rows[i].SnapshotPath)
+		if err != nil {
+			continue
+		}
+		rows[i].Title, _ = state.Meta[starter.ReviewTitleKey].(string)
+		rows[i].Author, _ = state.Meta[starter.ReviewAuthorKey].(string)
+	}
+	return rows, nil
 }
 
 // Rows builds the presentation rows from projection rows, computing relative
@@ -124,6 +153,7 @@ func Rows(works []projection.Work, now time.Time) []WorkRow {
 			WorktreePath:   w.WorktreePath,
 			SnapshotPath:   w.SnapshotPath,
 			DisplayName:    name,
+			Review:         w.StartMode == workstate.StartModeReview,
 			RelativeTime:   reltime.Format(now.Sub(last)),
 		})
 	}
@@ -136,6 +166,9 @@ func Rows(works []projection.Work, now time.Time) []WorkRow {
 func Resolve(rows []WorkRow, rawID string) (WorkRow, Outcome) {
 	for _, r := range rows {
 		if r.ID == rawID {
+			if r.Review {
+				return r, Review
+			}
 			if r.Status == "archived" {
 				return r, Archived
 			}
