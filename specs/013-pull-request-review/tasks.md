@@ -82,9 +82,9 @@ repositories.
 
 ## Phase 6: Polish
 
-- [ ] T034 [P] Add §15 (reviews and reviewers) to docs/add/add-0001-work-system-architecture.md and update its layout, snapshot, role table, Starter modes, staging and command sections
-- [ ] T035 [P] Update README.md (commands, snapshot schema 6, `into`) and docs/marketplaces.md (reviewers and capabilities)
-- [ ] T036 Run `GIT_CONFIG_GLOBAL=/dev/null make test lint`, vet for Windows and macOS, and record the quickstart.md results
+- [X] T034 [P] Add §15 (reviews and reviewers) to docs/add/add-0001-work-system-architecture.md and update its layout, snapshot, role table, Starter modes, staging and command sections
+- [X] T035 [P] Update README.md (commands, snapshot schema 6, `into`) and docs/marketplaces.md (reviewers and capabilities)
+- [X] T036 Run `GIT_CONFIG_GLOBAL=/dev/null make test lint`, vet for Windows and macOS, and record the quickstart.md results
 
 ## Phase 7: Companion plugins (other repositories, separate pull requests)
 

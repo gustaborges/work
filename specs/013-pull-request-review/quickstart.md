@@ -28,3 +28,25 @@ review-capable Starter, a Reviewer (`tests/fixtures/plugins/review-suite`) and i
 | 13 | `work review remove` | after a confirmation, folder, worktree and row are gone |
 
 See [the commands](contracts/cli-work-review.md) and [data model](data-model.md).
+
+## Results (2026-12-24)
+
+`make test lint` passes on Linux, and `go vet` passes for Windows and macOS. Tests did not run on Windows or macOS,
+and the end-to-end review scenarios are Unix only.
+
+The manual steps were not performed by hand. Each is covered by a test that drives the built binary against
+`review-suite`, over a terminal where the step needs one:
+
+| Steps | Test (`tests/integration/review*_test.go`) |
+|---|---|
+| 1, 2 | `TestReviewFromALink`, `TestReviewOpensTheReviewerWithItsContext` |
+| 3 | `TestReviewFromALink` |
+| 4 | `TestReviewDecliningKeepsTheArea` |
+| 5 | `TestReviewRebuild` |
+| 6 | `TestReviewFetchFailureChangesNothing` |
+| 7, 8 | `TestReviewMissingContext` |
+| 9 | `TestWorkWhileAReviewerIsOpen` |
+| 10 | `TestReviewResumeList` |
+| 11 | `TestReviewsStayOutOfTheWorkCommands` |
+| 12 | `TestReviewPrune` |
+| 13 | `TestReviewRemove` |

@@ -16,6 +16,9 @@ splash and exits.
 `work archive` closes one or more Works, preserving each snapshot under
 `<workspace>/archived/` while destroying the worktree and **keeping the branch**.
 
+`work review <link>` sets up a disposable area for a pull request and opens a
+reviewer in it; see [Reviewing pull requests](#reviewing-pull-requests).
+
 ## Requirements
 
 - Go **1.26+** (to build)
@@ -165,6 +168,9 @@ work link my-package/linker 'https://example.test/pr/212'
 work import my-package/importer
 ```
 
+`status --json` also reports `start_mode`, `base_branch` and, when known,
+`base_commit` and `head_commit`.
+
 `status` displays the canonical ID, lifecycle state, branch, location and saved
 links, with the label, status and check time a Linker last reported for each. An
 explicit Work (see [naming a Work](#naming-a-work)) also works outside the Work
@@ -285,6 +291,38 @@ With several github.com remotes, choose one with
 `provider set github@work/github-backlog-provider --config FILE`, where
 the file holds `{"repository":"owner/name"}`. Plugin authors can add other
 trackers with the `backlog-provider` role.
+
+## Reviewing pull requests
+
+```text
+work review <link> [--yes] [-- ARGS...]
+work review resume
+work review remove
+work review prune
+```
+
+`work review <link>` needs a plugin whose Starter offers review for the link. It
+asks for no branch, convention or slug: it finds your local clone, fetches the
+pull request (forks included) and checks it out, detached, in
+`<workspace>/reviews/<repo>_<name>/`. Your clone's branches and checkout are not
+touched.
+
+With a reviewer plugin installed, Work brings the context the reviewer asks for
+into the area and starts it there with your terminal; `ARGS` after `--` reach it
+unchanged. With several reviewers you choose each time. With none the area is
+just set up. Either way your shell ends in the area's folder.
+
+**A review area is disposable.** Running `work review` on the same pull request
+rebuilds it from the current code (it asks first; `--yes` accepts), and
+`work review remove` deletes it. Anything you wrote there is lost.
+
+- `work review resume` lists your reviews. Enter goes back to one as you left it;
+  `r` rebuilds it.
+- `work review prune` checks every pull request and deletes the areas of merged
+  and closed ones, without asking.
+
+Reviews do not appear in `work resume` or `work archive`. `work status`, `import`,
+`link` and `refresh` work inside them, also while a reviewer is open.
 
 ## Shell integration (optional but recommended)
 
@@ -515,7 +553,7 @@ you used the picker or supplied an explicit Work id. Approval applies only to th
 Unknown or already-archived `id`s in a batch are reported and skipped, not fatal.
 `--json` is rejected.
 
-## Canonical snapshot — schema 5
+## Canonical snapshot — schema 6
 
 F2 moves `work-state.json` to **schema 2**, an additive superset of schema 1:
 `status` gains `archived`, a new `archived_at` appears (present only when the Work
@@ -526,7 +564,8 @@ saved-context model; administrative operations retain schema 3 and SQLite
 Work snapshots. Schema 4 adds `link_details` (label, status, check time and whether
 you set the value) and `work.base_commit`, the commit the Work started from. Schema 5
 adds `imports`, which records for each imported file the Importer that wrote it
-and a SHA-256 of its content. Older snapshots stay readable. Plugins never read or write the `work` object (ADR-0013).
+and a SHA-256 of its content. Schema 6 adds reviews: `start_mode: "review"` and
+`work.head_commit`. Older snapshots stay readable. Plugins never read or write the `work` object (ADR-0013).
 
 ## Transactional guarantee
 
@@ -572,6 +611,12 @@ only a warning; it never rolls the Work back.
 | 69 | `backlog-unavailable` | no usable backlog provider or view |
 | 70 | `backlog-config-invalid` | rejected backlog setting |
 | 71 | `backlog-cursor-invalid` | continuation does not belong to the query |
+| 72 | `review-unsupported` | the Starter does not offer review for the link |
+| 73 | `review-fetch-failed` | the head or target branch could not be fetched, or they share no history |
+| 74 | `reviewer-ambiguous` | several reviewers are installed and there is no terminal to choose |
+| 75 | `review-context-missing` | something the reviewer requires could not be produced |
+| 76 | `review-busy` | another command is using the review area |
+| 77 | `reviewer-failed` | the reviewer could not start or exited with an error |
 
 Existing plugin, repository and extension categories 26–49 retain their codes and
 tokens; see `internal/diag/diag.go` for the complete category inventory.
