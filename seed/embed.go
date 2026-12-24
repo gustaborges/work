@@ -1,5 +1,5 @@
-// Package seed embeds the included packages (their component binaries,
-// cross-compiled per platform, plus plugin.json) so that bootstrap
+// Package seed embeds the official reference package (its two component
+// binaries, cross-compiled per platform, plus plugin.json) so that bootstrap
 // can install it with no network and no interpreter dependency.
 package seed
 
@@ -9,7 +9,7 @@ import (
 	"runtime"
 )
 
-// dist holds seed/dist/<goos>_<goarch>/{starter,locator,github-provider,github-starter}[.exe], populated by
+// dist holds seed/dist/<goos>_<goarch>/{starter,locator}[.exe], populated by
 // `make seed`.
 //
 //go:embed dist
@@ -18,18 +18,12 @@ var dist embed.FS
 //go:embed manifest/plugin.json
 var manifestJSON []byte
 
-//go:embed manifest/github-issues.json
-var githubManifestJSON []byte
-
 //go:embed marketplace.json
 var marketplaceJSON []byte
 
 // ReferencePath is the catalog path of the reference package inside the
 // included marketplace.
 const ReferencePath = "plugins/work-reference"
-
-// GitHubIssuesPath is the catalog path of the GitHub Issues package.
-const GitHubIssuesPath = "plugins/github-issues"
 
 // MarketplaceJSON returns the included marketplace's catalog bytes. The
 // catalog is code-owned: it is never extracted into editable configuration.
@@ -46,12 +40,9 @@ type PackageFile struct {
 }
 
 // Package returns the host-platform files of the embedded package at a catalog
-// path: plugin.json plus its native binaries, with the executable bit recorded
-// for them.
+// path: plugin.json plus the native starter and locator, with the executable
+// bit recorded for the binaries.
 func Package(path string) (map[string]PackageFile, error) {
-	if path == GitHubIssuesPath {
-		return githubPackage()
-	}
 	if path != ReferencePath {
 		return nil, fmt.Errorf("seed: no embedded package at %q", path)
 	}
@@ -68,24 +59,6 @@ func Package(path string) (map[string]PackageFile, error) {
 		"starter" + ext: {Content: starter, Exec: true},
 		"locator" + ext: {Content: locator, Exec: true},
 	}, nil
-}
-
-func githubPackage() (map[string]PackageFile, error) {
-	ext := ""
-	if runtime.GOOS == "windows" {
-		ext = ".exe"
-	}
-	manifest := make([]byte, len(githubManifestJSON))
-	copy(manifest, githubManifestJSON)
-	files := map[string]PackageFile{"plugin.json": {Content: manifest}}
-	for name, asset := range map[string]string{"provider": "github-provider", "starter": "github-starter"} {
-		b, err := dist.ReadFile(fmt.Sprintf("dist/%s_%s/%s%s", runtime.GOOS, runtime.GOARCH, asset, ext))
-		if err != nil {
-			return nil, fmt.Errorf("seed: no embedded %s for %s/%s: %w", asset, runtime.GOOS, runtime.GOARCH, err)
-		}
-		files[name+ext] = PackageFile{Content: b, Exec: true}
-	}
-	return files, nil
 }
 
 // ManifestJSON returns the seed plugin.json bytes.

@@ -252,27 +252,28 @@ ID or any path inside it: the Work directory, its `worktree/`, or a file there.
 the item you pick, through the ordinary `work start` journey. The repository is
 resolved as `start` does; with no argument it is the current checkout.
 
-Fresh installations include `github-issues@builtin`, which needs the `gh` CLI,
-authenticated, only when you browse. It offers open, assigned-to-me and
+Trackers come from plugins; Work includes none. For GitHub Issues, install
+`github@work` from the [official marketplace](docs/marketplaces.md)
+(`work plugin add github@work` once it is registered). It needs `python3`, and an
+authenticated `gh` when you browse. It offers open, assigned-to-me and
 unassigned issues of a github.com remote, newest first (GitHub search stops at
-1,000 results). If you set Work up earlier, opt in with
-`work plugin add github-issues@builtin`.
+1,000 results).
 
 Personalize and script it under `work repository backlog` (`--repository`
 selects another clone; read commands accept `--json` and change nothing):
 
 ```sh
 work repository backlog view list
-work repository backlog item list github-issues@builtin/github-issues-backlog/open --limit 20
+work repository backlog item list github@work/github-backlog-provider/open --limit 20
 echo '{"labels":["bug"]}' > bugs.json
-work repository backlog view add github-issues@builtin/github-issues-backlog custom-bugs --title Bugs --config bugs.json
-work repository backlog view prefer github-issues@builtin/github-issues-backlog/custom-bugs
+work repository backlog view add github@work/github-backlog-provider custom-bugs --title Bugs --config bugs.json
+work repository backlog view prefer github@work/github-backlog-provider/custom-bugs
 work repository backlog config show
 work repository backlog reset
 ```
 
 With several github.com remotes, choose one with
-`provider set github-issues@builtin/github-issues-backlog --config FILE`, where
+`provider set github@work/github-backlog-provider --config FILE`, where
 the file holds `{"repository":"owner/name"}`. Plugin authors can add other
 trackers with the `backlog-provider` role.
 

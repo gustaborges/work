@@ -5,12 +5,12 @@
 
 ## Summary
 
-Share repository resolution with start, add guarded backlog provider discovery and cursor paging, build an asynchronous two-screen browser using existing shared presentation, persist owner-bound repository personalization, and distribute an optional-runtime GitHub integration. The same services support non-interactive consumers.
+Share repository resolution with start, add guarded backlog provider discovery and cursor paging, build an asynchronous two-screen browser using existing shared presentation, persist owner-bound repository personalization, with the GitHub integration distributed by the marketplace. The same services support non-interactive consumers.
 
 ## Technical Context
 
 **Language/Version**: Go 1.26.0, sibling marketplace Python 3.  
-**Primary Dependencies**: Existing Cobra, Bubble Tea v2, Lip Gloss v2, encoding/json, adminstate/lockfile/atomicfile; optional gh only for GitHub provider execution.  
+**Primary Dependencies**: Existing Cobra, Bubble Tea v2, Lip Gloss v2, encoding/json, adminstate/lockfile/atomicfile; gh only in the marketplace GitHub plugin.  
 **Storage**: adminstate-journaled repository_backlogs.json schema 1, missing file empty; no persisted items.  
 **Testing**: Go unit/contract/integration, fake subprocess and PTY fixtures, existing platform matrix, sibling Python unittest and authenticated smoke.  
 **Target Platform**: Existing Linux/macOS/Windows build and release targets.  
@@ -44,16 +44,12 @@ internal/
   registry/ projection/ plugininstall/ extension/
   present/{async_picker,frame,layout}.go
   diag/diag.go
-seed/
-  githubissues/             # native provider, Starter, shared gh execution
-  marketplace.json
-  embed.go
-  manifest/
+seed/                        # unchanged apart from the fallback Starter
 ai-skills/work-cli-plugin-builder/
 tests/contract/ tests/integration/
 ```
 
-Sibling marketplace (separate PR): plugins/github/plugin.json, bin/github-backlog-provider.py, bin/_gh.py (only reusable bounded helpers), tests/test_github_backlog.py and README.md. Core release embeds native package independently; no absolute path or sibling checkout required by build.
+Sibling marketplace (separate PR): plugins/github/plugin.json, bin/github-backlog-provider.py, bin/_gh.py (only reusable bounded helpers), tests/test_github_backlog.py and README.md. The core embeds no provider and its build never reads the sibling checkout.
 
 **Structure Decision**: Core service depends on repo resolution, registry and IPC; present stays domain-free. CLI adapter connects service and presentation. Persist settings under adminstate; lock only around guarded invocation or short publication. Core owns cursor context, view identity and validation; GitHub owns GitHub query semantics.
 
@@ -69,7 +65,7 @@ Data model and contracts define owner-bound state, role fields, request/response
 
 1. Authority reconciliation and sibling compatibility handoff.
 2. Shared resolution, role/IPC, schema, journal state and guarded service foundations.
-3. US1 basic browse/start and included integration.
+3. US1 basic browse/start.
 4. US2 asynchronous pagination/search/retry/error and visual regression.
 5. US3 repository personalization and publication.
 6. US4 direct reads, second fixture and companion marketplace integration, authoring contract updates.
@@ -77,4 +73,4 @@ Data model and contracts define owner-bound state, role fields, request/response
 
 ## Complexity Tracking
 
-No new framework or external mandatory dependency. New state image is required for repository scope and source continuity; async picker needs generation-tagged state due to external latency. Explicit authority amendments cover default lifecycle and read-only external invocation.
+No new framework or external mandatory dependency. New state image is required for repository scope and source continuity; async picker needs generation-tagged state due to external latency. Explicit authority amendments cover read-only external invocation.

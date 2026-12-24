@@ -6,7 +6,7 @@ All tasks are implementation-phase work. Paths are relative to the core root unl
 
 ## Phase 1: Setup
 
-- [X] T001 Reconcile and draft authority changes in docs/prd.md, docs/adr/ and docs/add/add-0001-work-system-architecture.md for repository-only journey, role/IPC, direct grammar, pure versus live reads, new builtin default lifecycle and shared TUI; establish accepted authority before implementation.
+- [X] T001 Reconcile and draft authority changes in docs/prd.md, docs/adr/ and docs/add/add-0001-work-system-architecture.md for repository-only journey, role/IPC, direct grammar, pure versus live reads, distribution and shared TUI; establish accepted authority before implementation.
 - [X] T002 Record baseline core and sibling revisions, available diagnostic codes and role switch sites in specs/011-repository-backlog/validation.md; coordinate companion marketplace changes using ../../repo_work-cli-marketplace_feature-backlog/worktree without making core build depend on it.
 - [ ] T003 [P] Prepare fixture marketplace with two independently named providers, colliding display names, matching Starter, fake gh and deterministic delayed/failure cases in tests/fixtures/backlog/; document runnable fixture setup in specs/011-repository-backlog/quickstart.md.
 
@@ -30,18 +30,18 @@ All tasks are implementation-phase work. Paths are relative to the core root unl
 
 ## Phase 3: User Story 1 — Find and start repository work (P1)
 
-**Independent test**: Resolve fixture clone, choose view and item, enter exact existing start URL journey; cancel or confirm normally; builtin GitHub available on fresh authenticated setup.
+**Independent test**: Resolve fixture clone, choose view and item, enter exact existing start URL journey; cancel or confirm normally; GitHub views come from the marketplace plugin.
 
 - [X] T017 [P] [US1] Add first-view fallback, starter handoff, root help, cancellation and non-TTY tests in tests/integration/backlog_pty_test.go and internal/cli/backlog_test.go (FR-001–008).
-- [X] T018 [P] [US1] Add fake-gh provider/Starter and default-set lifecycle tests in seed/githubissues/provider_test.go, seed/githubissues/starter_test.go, internal/bootstrap/bootstrap_test.go and tests/integration/marketplace_bootstrap_test.go (FR-013–014).
+- [X] T018 [P] [US1] Test fake-gh provider behaviour in sibling tests/test_github_backlog.py (FR-013–014).
 - [X] T019 [US1] Implement generic single-choice async browser screen foundation in internal/present/async_picker.go using frame/layout/geometry/session/theme shared helpers, grouped provider headings and item/view switching per contracts/tui.md.
 - [X] T020 [US1] Implement adapter and daily backlog command in internal/cli/backlog.go and internal/cli/backlog_picker.go, user-facing no-views/errors, root-only setup as needed, current repo and missing source behavior, remember choice, recheck revision before exiting terminal and invoke runStart with exact URL (T019).
 - [X] T021 [US1] Register daily command and grouped help in internal/cli/root.go, internal/cli/help.go and tests/integration/help_inventory.txtar; keep static home unchanged.
-- [X] T022 [US1] Implement native gh helper and GitHub applicability/config discovery with three builtins in seed/githubissues/provider.go and seed/githubissues/gh.go; auth/runtime/network failures actionable, deterministic repository selection and explicit mapping.
-- [X] T023 [US1] Implement bounded native issue listing and native issue Starter in seed/githubissues/page.go and seed/githubissues/starter.go, scoped query, auth and verified issue URL, existing github.issue key; normal collision behavior with sibling integration.
-- [X] T024 [US1] Add native entrypoints, manifest, catalog and embedded seed build across supported platforms in seed/githubissues/cmd/, seed/manifest/, seed/marketplace.json, seed/embed.go, Makefile and release workflows (T022–T023).
-- [X] T025 [US1] Extend default-set bootstrap and durable explicit removal intent in internal/bootstrap/bootstrap.go, internal/adminstate/lifecycle.go and internal/pluginadmin/install.go and uninstall.go; journal both defaults on fresh initialization, preserve existing homes, policy and no offline dependency (T024).
-- [X] T026 [US1] Verify US1 against fixture and native fake-gh with T017–T018; run start collision, offline and bootstrap regression tests, record in specs/011-repository-backlog/validation.md.
+- [X] T022 [US1] Implement GitHub applicability and config discovery with three views in sibling plugins/github/bin/github-backlog-provider.py; auth/runtime/network failures actionable, deterministic repository selection and explicit mapping.
+- [X] T023 [US1] Implement bounded issue listing with a repository-scoped query in the sibling provider; reuse the sibling issue Starter.
+- [X] T024 [US1] Register the provider in sibling plugins/github/plugin.json and bump its version.
+- [X] T025 [US1] Keep the included offer and bootstrap unchanged: no tracker provider is embedded.
+- [X] T026 [US1] Verify US1 against fixture and fake-gh with T017–T018; run start collision, offline and bootstrap regression tests, record in specs/011-repository-backlog/validation.md.
 
 ## Phase 4: User Story 2 — Browse large or partially available backlogs (P1)
 
@@ -99,7 +99,7 @@ Setup → foundations → US1 → US2 → US3 → US4 → polish. US1 and US2 fo
 
 ## Implementation Strategy
 
-Start with authority and shared foundations; demonstrate fixture-backed daily start before enabling GitHub default distribution. Complete async and visual validation before declaring MVP. Add personalization and programmatic operations, then validate companion provider, authoring contract and real GitHub smoke.
+Start with authority and shared foundations; demonstrate fixture-backed daily start before releasing the marketplace provider. Complete async and visual validation before declaring MVP. Add personalization and programmatic operations, then validate companion provider, authoring contract and real GitHub smoke.
 
 ## Coverage
 

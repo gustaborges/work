@@ -27,10 +27,10 @@ Source: proposal in adjacent research directory; current core branch feature/bac
 **Rationale**: bounded memory per response and predictable protocol; no generic query parser or full JSON Schema dependency.
 **Alternatives considered**: unbounded list, client-side filtering all remote pages, unrestricted schema evaluation.
 
-## R6 — Distribution and sibling implementation
-**Decision**: native separately managed github-issues@builtin with provider and issue Starter. gh invoked at runtime only. Fresh default initialization extends existing journal, older initialized homes see explicit catalog add, no automatic upgrade/reinstall. Preserve default removal intent including pre-bootstrap explicit removal. Keep existing reference locator policy intact. Sibling github@work can implement same role using existing Python helpers and issue Starter, with explicit version bump coordinated after core protocol is implemented.
-**Rationale**: seed/embed.go, seed/marketplace.json, Makefile seed targets; internal/bootstrap/bootstrap.go and pluginadmin/install.go current reference-specific lifecycle. plugininstall.Prepare preflights declared runtimes; Python or gh runtime would break offline bootstrap. Sibling plugins/github/plugin.json and bin/github-issue-starter.py already use issue URL pattern and link. Distinct provider identities and ordinary Starter collision selection under ADR-0004. No build dependency on adjacent checkout.
-**Alternatives considered**: embedding external Python script with required interpreter, adding gh as universal prerequisite, silently replacing existing reference copy.
+## R6 — Distribution
+**Decision**: the GitHub provider is part of the marketplace `github` plugin, next to its issue Starter and `_gh.py` helpers. The core embeds no provider; its included offer and bootstrap are unchanged. The plugin is released after a core release with the role, since older releases reject the whole plugin.
+**Rationale**: tracker changes ship without a core release, and one plugin owns issue URLs.
+**Alternatives considered**: a builtin `github-issues` package (duplicates the plugin and competes for the same URLs).
 
 ## R7 — GitHub semantics
 **Decision**: native gh API GraphQL connection pagination (stdin JSON query and variables), search with repository and issue-only constraints, assigned via authenticated viewer and unassigned via provider semantics. Cap/truncation and partial errors explicit. Require recognized github.com remote; if multiple distinct recognized repositories, report mapping required and permit repository config to explicitly select one. Starter verifies issue, rejects pull requests, returns repository reference and existing github.issue link.

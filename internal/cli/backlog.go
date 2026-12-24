@@ -184,7 +184,7 @@ func unavailableBacklog(providers []backlog.Provider, views []backlog.View) erro
 	switch {
 	case len(providers) == 0:
 		msg = "no backlog provider is installed and enabled"
-		hint = "Run `work plugin add github-issues@builtin`, or enable a provider."
+		hint = "Install a plugin with a backlog provider, such as `github@work`, or enable one."
 	case len(why) > 0:
 		msg = "no backlog view is available: " + strings.Join(why, "; ")
 		hint = "Fix the reported problem and retry."

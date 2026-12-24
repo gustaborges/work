@@ -13,7 +13,7 @@
 ### Session 2026-12-23
 
 - Q: What happens with no repository argument? → A: Use the current Git repository when present, otherwise prompt interactively; automation requires an explicit source or current repository.
-- Q: How does the included integration reach existing installations? → A: Fresh default setup includes a separately managed GitHub Issues package; existing installations opt in explicitly, and upgrades/removal intent remain intact.
+- Q: Where does the GitHub integration live? → A: In the official marketplace `github` plugin; the core and its included offer contain no tracker provider.
 - Q: How are advanced settings reached? → A: Direct repository backlog commands, with inspectable generic schemas and explicit mutations.
 - Q: How does local search load additional pages when no rows match? → A: Explicit load-more control remains available while a continuation exists.
 - Q: How should unavailable references be treated? → A: Retain saved references with their registration identity, skip unavailable choices, and clear repository customization and preferences on explicit reset.
@@ -34,7 +34,7 @@ A developer opens a repository backlog, chooses an available view, browses order
 2. **Given** multiple views, **When** first opening the backlog, **Then** the grouped view picker opens unless an eligible remembered or preferred view exists.
 3. **Given** a view with items, **When** navigating and selecting an item, **Then** the active view remains visible and its URL enters the ordinary start journey with normal Starter, repository, mode, branch, confirmation and context behavior.
 4. **Given** either picker or the start journey, **When** cancelling before materialization, **Then** no Work or branch is created.
-5. **Given** an applicable authenticated GitHub repository on a fresh installation, **When** opening the backlog, **Then** Open issues, Assigned to me and Unassigned issues are available without query setup, and selected issue URLs can be started.
+5. **Given** the marketplace `github` plugin installed and an applicable authenticated GitHub repository, **When** opening the backlog, **Then** Open issues, Assigned to me and Unassigned issues are available without query setup, and selected issue URLs can be started.
 
 ### User Story 2 - Browse large or partially available backlogs (Priority: P1)
 
@@ -82,7 +82,7 @@ A plugin author supplies repository-specific views and ordered items, and an aut
 1. **Given** two applicable enabled components (including ones with equal names in different marketplaces), **When** discovering, **Then** both appear with stable distinct identities.
 2. **Given** a repository and view identity, **When** requesting a bounded page programmatically, **Then** results and continuation information are machine-readable, with no selection preference change.
 3. **Given** malformed output, unavailable runtime or invalid continuation, **When** invoking the provider, **Then** Work reports the failure without treating it as an empty successful list.
-4. **Given** an existing installation without GitHub or a deliberately disabled/removed integration, **When** upgrading, **Then** normal plugin lifecycle and explicit update choices remain effective.
+4. **Given** an installation without a provider plugin, **When** opening the backlog, **Then** Work says how to get one and changes nothing.
 
 ### Edge Cases
 
@@ -111,7 +111,7 @@ A plugin author supplies repository-specific views and ordered items, and an aut
 - **FR-010**: Work MUST progressively load pages near the end or on explicit request while remaining navigable, preserving focus and rows; failed continuations permit retry of that page.
 - **FR-011**: Providers MUST declare remote text-search support. Remote search resets the cursor chain and is applied before pagination; otherwise filter loaded rows in original order with visible scope and a way to load more.
 - **FR-012**: Refresh, view change, remote search and exit MUST cancel or invalidate obsolete requests; late results cannot mutate active state.
-- **FR-013**: Include GitHub Issues through builtin distribution with open, assigned to me and unassigned views derived from recognized remotes, existing gh authentication and a compatible issue Starter.
+- **FR-013**: The official marketplace `github` plugin MUST provide open, assigned to me and unassigned views derived from recognized remotes, using existing gh authentication and its issue Starter. The core MUST NOT embed a tracker provider.
 - **FR-014**: Missing gh/auth/network MUST report actionable diagnostics and preserve offline bootstrap and ordinary local start. Installed providers follow existing enable/remove/update rules.
 - **FR-015**: Providers MUST be able to declare repository and view configuration schemas/defaults. Work MUST validate generic shape and delegate service-specific interpretation to providers. Credentials remain with provider authentication.
 - **FR-016**: Repository-specific settings MUST support adding custom views, overriding preset titles and query settings, hiding presets, reordering visible views, choosing a preference and resetting to current defaults.
@@ -136,7 +136,7 @@ A plugin author supplies repository-specific views and ordered items, and an aut
 ### Measurable Outcomes
 
 - **SC-001**: For each of name/path/URL and ambiguous-clone cases, backlog selects the same repository as start; each selected item enters the ordinary URL journey.
-- **SC-002**: Three builtin GitHub views work without query setup for an authenticated user; a second fixture provider offers independent views.
+- **SC-002**: The three marketplace GitHub views work without query setup for an authenticated user; a second fixture provider offers independent views.
 - **SC-003**: Across three or more pages, repeated IDs appear once in first-seen order, with focus retained, both search modes demonstrated, failed page retry and stale-response isolation.
 - **SC-004**: All six personalization operations survive reopening across clones; an unrelated repository and a newly registered provider cannot inherit them.
 - **SC-005**: Across tested terminal widths, heights and color profiles, all supported controls remain reachable and the established shared visual hierarchy is retained.
@@ -149,4 +149,4 @@ A plugin author supplies repository-specific views and ordered items, and an aut
 - Scope excludes personal/global or merged views, assignment/edit/status mutations, local-Work indicators, advanced browsing query editors and MCP server implementation.
 - Provider configuration values contain query/project data; credential management is external. Existing repository identity rules apply unchanged.
 - GitHub public-host repository support is the initial baseline. Native paging and ordering are provider responsibilities. Item start URLs use HTTP(S); pure saved settings inspection requires a locally resolvable clone.
-- The adjacent marketplace branch is the source for reusable GitHub integration; release packaging must use the builtin pipeline and preserve explicit upgrades.
+- The GitHub integration is released from the marketplace repository, after a core release that knows the `backlog-provider` role.

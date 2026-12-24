@@ -564,7 +564,6 @@ Governed by ADR-0040; realizes PRD FR-100–FR-105.
 | `internal/backlog` | Discovery, effective views, page retrieval and cursor binding, personalization |
 | `internal/backlogstate` | Schema 1 document `state/repository_backlogs.json`, keyed by a digest of the repository identity |
 | `internal/present` | Domain-free asynchronous browser built on the shared frame and theme |
-| `seed/githubissues` | Native provider and issue Starter for `github-issues@builtin`, calling `gh` |
 
 The document is one more image of the administrative journal, so configuration writes are atomic and recoverable; a missing file means no personalization. Provider calls hold the administration lock only for the call itself, never while waiting for input. A continuation token carries a digest of repository, component revision, view, configuration and search text, and is rejected when any of them changes.
 

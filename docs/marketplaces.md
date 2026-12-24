@@ -48,8 +48,7 @@ screens and the same reviewed operations as the commands above.
 
 ## Default lifecycle
 
-A fresh home installs `work-reference` and `github-issues` once, through the
-normal pipeline. Homes set up before `github-issues` existed add it explicitly.
+A fresh home installs `work-reference` once, through the normal pipeline.
 Registering a marketplace first, choosing an explicit (even empty) repository
 policy, disabling or removing the default are all remembered and never
 overridden by later runs or upgrades.
@@ -90,7 +89,7 @@ work plugin add wsp@work          # repository locator backed by `wsp find`
   source, and the CLI still presents every registered source the same way.
 - **Explicit only.** Nothing registers it for you, and removing it never
   reinstalls it. `builtin` is unaffected either way.
-- **Contents:** `github` (pull request and issue starters, linkers and importers) and `wsp`
+- **Contents:** `github` (issue backlog provider, pull request and issue starters, linkers and importers) and `wsp`
   (repository locator backed by `wsp find`). The catalog lives only in the origin
   repository; this repository keeps no copy.
 - **Publishing a change:** edit the packages in the origin repository through a

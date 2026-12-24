@@ -348,6 +348,6 @@ Related decision: ADR-0039.
 - **FR-102**: Item lists are live, paged in the provider's order and searchable, and stay navigable while loading.
 - **FR-103**: A user can personalize views per repository (add, override, hide, reorder, prefer, reset) through direct commands; settings follow the repository across clones and never rebind to another provider registration.
 - **FR-104**: Views, items and stored settings are readable non-interactively without changing domain state.
-- **FR-105**: A GitHub Issues provider is included for fresh installations without making `gh` a requirement of setup or local start.
+- **FR-105**: Tracker integrations, GitHub Issues included, are distributed as marketplace plugins; the core and its included offer contain none.
 
 Related decision: ADR-0040.
