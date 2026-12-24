@@ -49,11 +49,11 @@ The workspace directory is chosen by the user on the first use that requires it 
     # the worktree was destroyed; Importer artifacts, if any, are preserved
 ```
 
-`work-state.json` is the canonical, self-contained snapshot of each Work. It contains the semantic sections `work`, `meta`, and `links` in a single physical file:
+`work-state.json` is the canonical, self-contained snapshot of each Work. It contains the semantic sections `work`, `meta`, and `links` in a single physical file, plus the core's record of imported files (`imports`, ADR-0041):
 
 ```jsonc
 {
-  "schema": 4,
+  "schema": 5,
   "work": {
     "slug": "my-work",
     "status": "in-progress",
@@ -77,6 +77,13 @@ The workspace directory is chosen by the user on the first use that requires it 
       "label": "#212",
       "status": { "text": "open", "tone": "success" },
       "checked_at": "2026-08-29T00:05:00Z"
+    }
+  },
+  "imports": {
+    "review/comments.md": {
+      "importer": "github@acme/pr-comments",
+      "registration_id": "0123456789abcdef0123456789abcdef",
+      "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
     }
   }
 }
@@ -407,6 +414,8 @@ The core creates a unique temporary directory for each execution and sends only 
 ```
 
 After success, the core enumerates all produced content, computes destinations in the Work directory, and checks all collisions before modifying it. Without collisions, it incorporates the artifacts and removes the temporary directory. With collision or failure, it incorporates no artifact from that execution and removes the temporary directory. Staging is a data boundary, not a sandbox.
+
+An existing file is a collision unless the snapshot's `imports` record attributes it to the running Importer (qualified name and source registration id) and its content still matches the recorded SHA-256. Such a file is replaced, or left alone when the new content is identical. Originals are kept as `.work-backup-*` siblings until the snapshot carrying the new record is written, which is the commit point; a failure or cancellation before it restores them. Directories are never recorded, and files an Importer no longer produces are kept (ADR-0041).
 
 ***
 

@@ -2,7 +2,9 @@ package staging
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -110,7 +112,7 @@ func TestBuildCleanPathListsDirectoriesBeforeFiles(t *testing.T) {
 	write(t, stage, "notes/deep/x.md", "x")
 	before := treeHash(t, work)
 
-	plan, err := Build(stage, work)
+	plan, err := Build(stage, work, nil)
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -127,7 +129,7 @@ func TestBuildCleanPathListsDirectoriesBeforeFiles(t *testing.T) {
 }
 
 func TestBuildEmptyStageIsAnEmptyPlan(t *testing.T) {
-	plan, err := Build(t.TempDir(), t.TempDir())
+	plan, err := Build(t.TempDir(), t.TempDir(), nil)
 	if err != nil || len(plan.Items) != 0 {
 		t.Fatalf("plan = %+v, err = %v", plan, err)
 	}
@@ -138,7 +140,7 @@ func TestBuildMergesIntoExistingDirectoryWhenNothingCollides(t *testing.T) {
 	write(t, work, "notes/old.md", "old")
 	write(t, stage, "notes/new.md", "new")
 
-	plan, err := Build(stage, work)
+	plan, err := Build(stage, work, nil)
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -161,7 +163,7 @@ func TestIncorporateCreatesTreeAndPreservesRelativePaths(t *testing.T) {
 	write(t, stage, "notes/context.md", "hello")
 	write(t, stage, "notes/deep/x.md", "deep")
 
-	plan, err := Build(stage, work)
+	plan, err := Build(stage, work, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +232,7 @@ func TestNativeCaseDistinctDirectories(t *testing.T) {
 	write(t, stage, "Notes/a", "a")
 	write(t, stage, "notes/b", "b")
 	entries, _ := os.ReadDir(stage)
-	p, err := Build(stage, dest)
+	p, err := Build(stage, dest, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,10 +252,52 @@ func TestPreflightMixedCollisionIsReadOnly(t *testing.T) {
 	write(t, stage, "z/collision", "new")
 	write(t, dest, "z/collision", "old")
 	before := treeHash(t, dest)
-	if _, err := Build(stage, dest); err == nil {
+	if _, err := Build(stage, dest, nil); err == nil {
 		t.Fatal("mixed collision accepted")
 	}
 	if treeHash(t, dest) != before {
 		t.Fatal("preflight wrote output")
+	}
+}
+
+func sum(content string) string {
+	h := sha256.Sum256([]byte(content))
+	return hex.EncodeToString(h[:])
+}
+
+func TestBuildClassifiesOwnedFiles(t *testing.T) {
+	stage, work := t.TempDir(), t.TempDir()
+	write(t, work, "notes/changed", "old")
+	write(t, work, "notes/same", "same")
+	write(t, stage, "notes/changed", "new")
+	write(t, stage, "notes/same", "same")
+	write(t, stage, "notes/added", "added")
+	owned := map[string]string{"notes/changed": sum("old"), "notes/same": sum("same"), "notes/gone": sum("x")}
+
+	plan, err := Build(stage, work, owned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := relOf(plan); !slices.Equal(got, []string{"notes", "notes/added", "notes/changed"}) {
+		t.Fatal(got)
+	}
+	if plan.Items[1].Replaces != "" || plan.Items[2].Replaces != sum("old") {
+		t.Fatal(plan.Items)
+	}
+
+	for name, tc := range map[string]struct {
+		owned  map[string]string
+		reason RefusalReason
+	}{
+		"edited":            {map[string]string{"notes/changed": sum("before the edit")}, Modified},
+		"unrecorded":        {nil, Exists},
+		"recorded elsewise": {map[string]string{"notes/Changed": sum("old")}, Exists},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o := map[string]string{"notes/same": sum("same")}
+			maps.Copy(o, tc.owned)
+			_, err := Build(stage, work, o)
+			wantRefusal(t, err, "notes/changed", tc.reason)
+		})
 	}
 }

@@ -8,7 +8,7 @@ workid $WS/in-progress/src_topic/work-state.json ID
 cd $WS/in-progress/src_topic/worktree
 exec work link manual-suite@manual/linker 'saved reference'
 exec work import manual-suite@manual/importer
-! exec work import manual-suite@manual/importer
+exec work import manual-suite@manual/importer
 cd $WORK
 exec work archive $ID --yes
 today TODAY

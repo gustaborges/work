@@ -15,8 +15,12 @@ stdout '^work: imported .* manual-suite@manual/importer 4\n$'
 exists ../notes/context.md
 exists ../refs/source.txt
 ! exists notes
+exec work import manual-suite@manual/importer
+stdout 'manual-suite@manual/importer 0\n'
+cp ../refs/source.txt ../notes/context.md
 ! exec work import manual-suite@manual/importer
 stderr 'extension-output-refused'
+stderr '"notes/context.md" was changed since it was imported'
 ! stdout .
 ! exec work import
 stderr 'usage'

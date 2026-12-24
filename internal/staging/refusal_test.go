@@ -1,6 +1,7 @@
 package staging
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -76,7 +77,7 @@ func TestBuildRefusesEveryUnsafeShapeAndLeavesTheWorkUntouched(t *testing.T) {
 			tc.setup(t, stage, work)
 			before := treeHash(t, work)
 
-			_, err := Build(stage, work)
+			_, err := Build(stage, work, nil)
 			wantRefusal(t, err, tc.rel, tc.reason)
 			if treeHash(t, work) != before {
 				t.Error("a refusal changed the Work directory")
@@ -90,7 +91,7 @@ func TestBuildRefusesTheWholeExecutionForOneBadEntry(t *testing.T) {
 	write(t, stage, "notes/clean.md", "clean")
 	write(t, stage, "work-state.json", "{}")
 
-	plan, err := Build(stage, work)
+	plan, err := Build(stage, work, nil)
 	wantRefusal(t, err, "work-state.json", ReservedPath)
 	if len(plan.Items) != 0 {
 		t.Errorf("plan = %+v, want nothing usable", plan.Items)
@@ -111,7 +112,7 @@ func TestIncorporateFailureAtEveryItemLeavesTheTreeByteIdentical(t *testing.T) {
 	write(t, stage, "docs/deep/x.md", "x")
 	write(t, stage, "docs/y.md", "y")
 
-	plan, err := Build(stage, work)
+	plan, err := Build(stage, work, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +187,7 @@ func TestIncorporateRollbackKeepsAMergedDirectoryItDidNotCreate(t *testing.T) {
 	write(t, stage, "notes/new.md", "new")
 	write(t, stage, "z.md", "z")
 
-	plan, err := Build(stage, work)
+	plan, err := Build(stage, work, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,5 +201,53 @@ func TestIncorporateRollbackKeepsAMergedDirectoryItDidNotCreate(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(work, "notes", "new.md")); !os.IsNotExist(err) {
 		t.Errorf("notes/new.md survived the rollback: %v", err)
+	}
+}
+
+func TestOwnedFilesStayProtected(t *testing.T) {
+	owned := map[string]string{"notes/a": sum("imported")}
+	cases := []struct {
+		name   string
+		setup  func(t *testing.T, work string)
+		owned  map[string]string
+		reason RefusalReason
+	}{
+		{"edited", func(t *testing.T, work string) { write(t, work, "notes/a", "my edit") }, owned, Modified},
+		{"edited to the new content", func(t *testing.T, work string) { write(t, work, "notes/a", "new") }, owned, Modified},
+		{"unrecorded and identical", func(t *testing.T, work string) { write(t, work, "notes/a", "new") }, nil, Exists},
+		{"now a directory", func(t *testing.T, work string) {
+			if err := os.MkdirAll(filepath.Join(work, "notes", "a"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}, owned, Exists},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			stage, work := t.TempDir(), t.TempDir()
+			// A new file alongside the refused one must not be added either.
+			write(t, stage, "notes/0-new", "added")
+			write(t, stage, "notes/a", "new")
+			tc.setup(t, work)
+			before := treeHash(t, work)
+			_, err := Build(stage, work, tc.owned)
+			wantRefusal(t, err, "notes/a", tc.reason)
+			if treeHash(t, work) != before {
+				t.Error("the Work directory changed")
+			}
+		})
+	}
+}
+
+func TestEditBetweenPlanAndApplyIsRefused(t *testing.T) {
+	dest, plan := replacement(t)
+	write(t, dest, "notes/a", "my edit")
+	before := treeHash(t, dest)
+	a, err := plan.ApplyContext(context.Background())
+	wantRefusal(t, err, "notes/a", Modified)
+	if err := a.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if treeHash(t, dest) != before {
+		t.Error("the Work directory changed")
 	}
 }

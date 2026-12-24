@@ -13,6 +13,6 @@ func TestBuildRefusesAFifo(t *testing.T) {
 	if err := syscall.Mkfifo(filepath.Join(stage, "pipe"), 0o644); err != nil {
 		t.Skipf("cannot create a FIFO: %v", err)
 	}
-	_, err := Build(stage, work)
+	_, err := Build(stage, work, nil)
 	wantRefusal(t, err, "pipe", NotRegular)
 }

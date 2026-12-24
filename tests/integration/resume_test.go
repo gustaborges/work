@@ -107,13 +107,13 @@ func TestResumeOrderingAndReposition(t *testing.T) {
 		t.Errorf("WORK_CD_FILE = %q, want %q", got, want)
 	}
 
-	// alpha is now schema 4 and the most recently accessed of the three.
+	// alpha is now schema 5 and the most recently accessed of the three.
 	st, err := work.Read(filepath.Join(alphaDir, "work-state.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Schema != 4 {
-		t.Errorf("alpha snapshot schema = %d, want 4", st.Schema)
+	if st.Schema != 5 {
+		t.Errorf("alpha snapshot schema = %d, want 5", st.Schema)
 	}
 	aAcc := st.Work.LastAccessedAt
 	if aAcc <= snapAccessed(t, filepath.Join(ws, "in-progress", "demo_bravo")) ||

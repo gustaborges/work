@@ -98,6 +98,8 @@ func (r *runner) stagingWarning(component string, err error) diag.Warning {
 	switch ref.Reason {
 	case staging.Exists:
 		why = fmt.Sprintf("it would overwrite %q", ref.Rel)
+	case staging.Modified:
+		why = fmt.Sprintf("%q was changed since it was imported", ref.Rel)
 	case staging.ReservedPath:
 		why = fmt.Sprintf("it would write %q, which Work reserves", ref.Rel)
 	case staging.NotRegular:
