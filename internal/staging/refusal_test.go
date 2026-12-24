@@ -76,7 +76,7 @@ func TestBuildRefusesEveryUnsafeShapeAndLeavesTheWorkUntouched(t *testing.T) {
 			tc.setup(t, stage, work)
 			before := treeHash(t, work)
 
-			_, err := Build(stage, work)
+			_, err := Build(stage, work, nil)
 			wantRefusal(t, err, tc.rel, tc.reason)
 			if treeHash(t, work) != before {
 				t.Error("a refusal changed the Work directory")
@@ -90,7 +90,7 @@ func TestBuildRefusesTheWholeExecutionForOneBadEntry(t *testing.T) {
 	write(t, stage, "notes/clean.md", "clean")
 	write(t, stage, "work-state.json", "{}")
 
-	plan, err := Build(stage, work)
+	plan, err := Build(stage, work, nil)
 	wantRefusal(t, err, "work-state.json", ReservedPath)
 	if len(plan.Items) != 0 {
 		t.Errorf("plan = %+v, want nothing usable", plan.Items)
@@ -111,7 +111,7 @@ func TestIncorporateFailureAtEveryItemLeavesTheTreeByteIdentical(t *testing.T) {
 	write(t, stage, "docs/deep/x.md", "x")
 	write(t, stage, "docs/y.md", "y")
 
-	plan, err := Build(stage, work)
+	plan, err := Build(stage, work, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestIncorporateRollbackKeepsAMergedDirectoryItDidNotCreate(t *testing.T) {
 	write(t, stage, "notes/new.md", "new")
 	write(t, stage, "z.md", "z")
 
-	plan, err := Build(stage, work)
+	plan, err := Build(stage, work, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

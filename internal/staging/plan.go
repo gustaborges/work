@@ -1,8 +1,11 @@
 package staging
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -15,9 +18,12 @@ type RefusalReason string
 
 // The reasons a plan is refused.
 const (
-	// Exists: a file's destination already exists, or a directory's
-	// destination exists and is not a directory. Nothing is ever overwritten.
+	// Exists: a file's destination already exists and the running Importer does
+	// not own it, or a directory's destination exists and is not a directory.
 	Exists RefusalReason = "exists"
+	// Modified: the running Importer wrote the destination, but its content is
+	// no longer what was recorded.
+	Modified RefusalReason = "modified"
 	// ReservedPath: the destination is the worktree, something inside it, or
 	// the Work's snapshot.
 	ReservedPath RefusalReason = "reserved-path"
@@ -42,6 +48,8 @@ func (r *Refusal) Error() string {
 	switch r.Reason {
 	case Exists:
 		what = "already exists"
+	case Modified:
+		what = "was changed since it was imported"
 	case ReservedPath:
 		what = "is reserved for Work"
 	case NotRegular:
@@ -54,29 +62,36 @@ func (r *Refusal) Error() string {
 	return fmt.Sprintf("staging: %q %s", r.Rel, what)
 }
 
-// Item is one directory or file the plan would create.
+// Item is one directory or file the plan would create, or one file it would
+// replace.
 type Item struct {
 	// Rel is the slash-separated path relative to the stage and to the Work.
 	Rel string
 	// Src is the staged path; Dest is where it will be created.
 	Src, Dest string
 	IsDir     bool
+	// Replaces is the recorded SHA-256 of the existing file this item replaces;
+	// empty when the item is newly created.
+	Replaces string
 }
 
-// Plan is what incorporating a stage would create, parents before children.
+// Plan is what incorporating a stage would create or replace, parents before
+// children. Files whose content would not change are not part of it.
 type Plan struct {
 	Items []Item
 	dirs  map[string]os.FileInfo
 }
 
 // Build walks the stage read-only and returns the plan for adding its content
-// beneath workDir. If any entry is unsafe it returns a *Refusal for the first
+// beneath workDir. owned maps each slash-separated path the running Importer
+// wrote to the SHA-256 it wrote; only such a file, still unchanged, may be
+// replaced. If any entry is unsafe it returns a *Refusal for the first
 // one in path order and the plan is unusable; nothing on disk is changed
 // either way.
 //
 // The Work directory is <workspace>/in-progress/<repo>_<branch>, the directory
 // that holds worktree/ and work-state.json.
-func Build(stageDir, workDir string) (Plan, error) {
+func Build(stageDir, workDir string, owned map[string]string) (Plan, error) {
 	root, err := filepath.EvalSymlinks(workDir)
 	if err != nil {
 		return Plan{}, fmt.Errorf("staging: resolving the Work directory: %w", err)
@@ -101,8 +116,23 @@ func Build(stageDir, workDir string) (Plan, error) {
 			return err
 		}
 		item := Item{Rel: filepath.ToSlash(rel), Src: path, Dest: filepath.Join(workDir, rel), IsDir: d.IsDir()}
-		if reason, ok := refuse(item, d, root); ok {
-			return &Refusal{Rel: item.Rel, Reason: reason}
+		if reason, refused := refuse(item, d, root); refused {
+			recorded, ok := owned[item.Rel]
+			if reason != Exists || item.IsDir || !ok {
+				return &Refusal{Rel: item.Rel, Reason: reason}
+			}
+			current, err := checkOwned(item.Rel, item.Dest, recorded)
+			if err != nil {
+				return err
+			}
+			staged, err := hashFile(item.Rel, item.Src)
+			if err != nil {
+				return err
+			}
+			if staged == current {
+				return nil
+			}
+			item.Replaces = recorded
 		}
 		if item.IsDir {
 			info, err := lstatIdentity(item.Dest)
@@ -190,4 +220,57 @@ func escapes(dest, resolvedWork string) bool {
 			return true
 		}
 	}
+}
+
+// checkOwned verifies that dest is still the regular file whose content was
+// recorded, and returns its hash.
+func checkOwned(rel, dest, recorded string) (string, error) {
+	current, err := hashFile(rel, dest)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", &Refusal{Rel: rel, Reason: Modified}
+	}
+	if err != nil {
+		return "", err
+	}
+	if current != recorded {
+		return "", &Refusal{Rel: rel, Reason: Modified}
+	}
+	return current, nil
+}
+
+// openRegular opens path only if it is a regular file, so a symlink or special
+// file put there is never followed or read.
+func openRegular(rel, path string) (*os.File, fs.FileInfo, error) {
+	before, err := lstatIdentity(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !before.Mode().IsRegular() {
+		return nil, nil, &Refusal{Rel: rel, Reason: NotRegular}
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err == nil && !os.SameFile(before, info) {
+		err = &Refusal{Rel: rel, Reason: NotRegular}
+	}
+	if err != nil {
+		return nil, nil, errors.Join(err, f.Close())
+	}
+	return f, info, nil
+}
+
+func hashFile(rel, path string) (string, error) {
+	f, _, err := openRegular(rel, path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
