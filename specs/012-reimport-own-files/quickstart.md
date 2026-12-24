@@ -22,3 +22,11 @@ between runs (the manual-suite fixture under `tests/fixtures/plugins/` or any lo
 
 No `.work-backup-*` file remains after any step. See [the contract](contracts/cli-work-import.md) and
 [data model](data-model.md).
+
+## Results (2026-12-24, linux/amd64)
+
+- `GIT_CONFIG_GLOBAL=/dev/null make test lint` passed on a tree with the seed built (`make seed`).
+- `go vet ./internal/...` passed for `GOOS=windows` and `GOOS=darwin`; tests did not run on those platforms.
+- Manual steps 1–6 and the backup check were run as `TestReimportOwnFiles`
+  (tests/integration/reimport_test.go), which drives the built binary with the manual-suite
+  fixture. They were not repeated by hand.

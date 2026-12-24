@@ -183,9 +183,18 @@ including saved links. In a terminal, `work import` opens a picker: select one o
 several, filter with `/`, press `i` to see what an Importer requires (unavailable
 ones are listed too), and review before running. A named Importer goes straight to
 the review; scripts run it immediately. Each Importer adds files alongside the
-checkout, never overwrites existing files, and has its imported artifacts preserved
-during archive. Unsafe output is refused as a whole; recoverable failures and
-cancellation undo that Importer's new artifacts and remove staging, while imports
+checkout, and its imported artifacts are preserved during archive.
+
+Running an Importer again refreshes what it imported: it replaces the files it
+wrote that you have not touched, adds new ones, and reports the replacements
+(`work: imported <id> <importer> <added> replaced <n>`). It never overwrites a
+file you edited or created, or one another Importer wrote: the whole run is
+refused and names the file. To accept the new content, delete or rename your
+copy and run it again. Files an Importer no longer produces are kept, and files
+imported by an earlier version of Work have no record, so they stay protected.
+
+Unsafe output is refused as a whole; recoverable failures and cancellation undo
+that Importer's new artifacts, restore replaced files and remove staging, while imports
 already completed are kept and the rest of a batch continues after a failure. If
 cleanup itself fails, inspect the recovery diagnostic with `WORK_DEBUG=1` before
 retrying. Execution details and plugin stderr are shown only in debug mode.
@@ -391,7 +400,7 @@ work: acme/notes-importer: imported 2 item(s)
   the Work's first snapshot; a key that breaks the conventions fails the start with
   `starter-response-invalid` (exit 37).
 - An Importer writes into a private stage; Work adds its files beside `worktree/` only if
-  none of them would overwrite anything, touch `worktree/` or `work-state.json`, or be a
+  none of them would overwrite anything (other than that Importer's own unchanged files), touch `worktree/` or `work-state.json`, or be a
   symlink. Otherwise none of them are added.
 - **An extension can never fail the start.** Any problem is one warning on stderr
   (`warning: <token>: <plugin>@<marketplace>/<name> (<operation>) for Work <id>: <summary>`), the Work stays
@@ -506,7 +515,7 @@ you used the picker or supplied an explicit Work id. Approval applies only to th
 Unknown or already-archived `id`s in a batch are reported and skipped, not fatal.
 `--json` is rejected.
 
-## Canonical snapshot — schema 4
+## Canonical snapshot — schema 5
 
 F2 moves `work-state.json` to **schema 2**, an additive superset of schema 1:
 `status` gains `archived`, a new `archived_at` appears (present only when the Work
@@ -515,8 +524,9 @@ files; the first write upgrades a file in place. F5 adds schema 3 for the curren
 saved-context model; administrative operations retain schema 3 and SQLite
 `user_version` 3. Plugin state, convention memory and recovery journals live outside
 Work snapshots. Schema 4 adds `link_details` (label, status, check time and whether
-you set the value) and `work.base_commit`, the commit the Work started from. Older
-snapshots stay readable. Plugins never read or write the `work` object (ADR-0013).
+you set the value) and `work.base_commit`, the commit the Work started from. Schema 5
+adds `imports`, which records for each imported file the Importer that wrote it
+and a SHA-256 of its content. Older snapshots stay readable. Plugins never read or write the `work` object (ADR-0013).
 
 ## Transactional guarantee
 

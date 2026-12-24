@@ -125,6 +125,9 @@ func run(role string, in io.Reader, out io.Writer) error {
 		defer w.Close()
 		_, err = r.Read(make([]byte, 1))
 		return err
+	case "tree":
+		// Copies a directory the test controls, so output can differ between runs.
+		return os.CopyFS(input.OutputDir, os.DirFS(os.Getenv("WORK_FIXTURE_TREE")))
 	case "", "ok":
 	default:
 		return fmt.Errorf("unknown importer mode %q", mode)

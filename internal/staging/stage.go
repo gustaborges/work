@@ -1,6 +1,6 @@
 // Package staging is the boundary between an Importer's output and a Work. An
 // Importer writes into a stage that belongs to it alone; Work then plans what
-// that output would add, refuses the whole execution if any part of it is
+// that output would add or replace, refuses the whole execution if any part of it is
 // unsafe, and only then incorporates it, all or nothing.
 //
 // Staging is a data boundary, not a sandbox: the Importer is still a process

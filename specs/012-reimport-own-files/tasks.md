@@ -50,9 +50,9 @@ allow replacements without the guarantees that make them safe.
 
 ## Phase 5: Polish
 
-- [ ] T011 [P] Add an end-to-end test in tests/integration/reimport_test.go for quickstart steps 1–6 using a fixture Importer, extending tests/fixtures/plugins/ only if its output cannot be varied between runs
-- [ ] T012 [P] Update README.md: the `work import` and automatic-import overwrite wording and the "Canonical snapshot" section (schema 5, `imports`)
-- [ ] T013 Run `GIT_CONFIG_GLOBAL=/dev/null make test lint` and record the quickstart.md results
+- [X] T011 [P] Add an end-to-end test in tests/integration/reimport_test.go for quickstart steps 1–6 using a fixture Importer, extending tests/fixtures/plugins/ only if its output cannot be varied between runs
+- [X] T012 [P] Update README.md: the `work import` and automatic-import overwrite wording and the "Canonical snapshot" section (schema 5, `imports`)
+- [X] T013 Run `GIT_CONFIG_GLOBAL=/dev/null make test lint` and record the quickstart.md results
 
 ## Dependencies
 

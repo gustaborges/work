@@ -61,7 +61,8 @@ var importMessages = map[diag.Category]string{
 
 // ImportOne runs outside the Work lock, then validates, applies, cleans and
 // commits under that lock. Saving the import record in the snapshot is the commit
-// point for added and replaced files. Cleanup and compensation never use cancelled ctx.
+// point for added and replaced files. Cleanup and compensation never use
+// cancelled ctx.
 func ImportOne(ctx context.Context, p ImportParams) (result ImportResult, err error) {
 	failure := func(cat diag.Category, cause error) error {
 		hint := "Check the plugin and Work directory; use WORK_DEBUG=1 for details."
