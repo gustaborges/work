@@ -32,7 +32,7 @@ func TestListProjectsTheIncludedProviderWithoutCreatingAHome(t *testing.T) {
 	}
 	rows := List(s)
 	if len(rows) != 1 || rows[0].Name != pluginid.Builtin || rows[0].SourceKind != pluginid.KindBuiltin || rows[0].CatalogStatus != CatalogReady ||
-		rows[0].PluginCount == nil || *rows[0].PluginCount != 1 || rows[0].Revision == nil || rows[0].InstalledCount != 0 || rows[0].EnabledCount != 0 {
+		rows[0].PluginCount == nil || *rows[0].PluginCount != 2 || rows[0].Revision == nil || rows[0].InstalledCount != 0 || rows[0].EnabledCount != 0 {
 		t.Fatalf("rows = %+v", rows)
 	}
 	if rows[0].DisplayName == nil || *rows[0].DisplayName != "Included" || rows[0].Branch != nil {

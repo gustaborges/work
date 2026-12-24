@@ -1,0 +1,20 @@
+{
+  "name": "github-issues",
+  "version": "1.0.0",
+  "components": [
+    {
+      "name": "github-issues-backlog",
+      "role": "backlog-provider",
+      "display_name": "GitHub Issues",
+      "description": "Lists open issues of a github.com repository using the gh CLI",
+      "entrypoint": "provider"
+    },
+    {
+      "name": "github-issues-starter",
+      "role": "starter",
+      "pattern": "^https://github\\.com/[^/]+/[^/]+/issues/[0-9]+/?$",
+      "entrypoint": "starter"
+    }
+  ],
+  "conventions": []
+}

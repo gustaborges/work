@@ -42,13 +42,15 @@ seed-all:
 		$(MAKE) --no-print-directory seed-one GOOS=$${platform%/*} GOARCH=$${platform#*/} || exit 1; \
 	done
 
-## seed-one: internal — build one platform's seed pair (GOOS/GOARCH required).
+## seed-one: internal — build one platform's seed binaries (GOOS/GOARCH required).
 seed-one:
 	@outdir=$(SEED_DIR)/$(GOOS)_$(GOARCH); ext=; [ "$(GOOS)" = windows ] && ext=.exe; \
 	mkdir -p $$outdir; \
 	echo "seed: $(GOOS)/$(GOARCH)"; \
 	CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) $(GO) build -trimpath -o $$outdir/starter$$ext ./seed/starter && \
-	CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) $(GO) build -trimpath -o $$outdir/locator$$ext ./seed/locator
+	CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) $(GO) build -trimpath -o $$outdir/locator$$ext ./seed/locator && \
+	CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) $(GO) build -trimpath -o $$outdir/github-provider$$ext ./seed/githubissues/cmd/provider && \
+	CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) $(GO) build -trimpath -o $$outdir/github-starter$$ext ./seed/githubissues/cmd/starter
 
 ## build: build the work CLI for the host (embeds host-only seed).
 build: seed

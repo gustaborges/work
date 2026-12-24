@@ -57,7 +57,16 @@ func assertInstalled(t *testing.T, h workhome.Home, wantPolicy int) {
 	if pkg.ContentDigest != entry.PackageDigest || pv.CatalogDigest != snap.Offer.CatalogDigest || pv.Revision != snap.Revision {
 		t.Errorf("package facts do not match the offer: %+v", pkg)
 	}
-	starters, locators := s.Registry.ByRole(registry.RoleStarter), s.Registry.ByRole(registry.RoleRepositoryLocator)
+	if gh, ok := s.Registry.PackageByProvider(GitHubProvider); !ok || !gh.Enabled || len(s.Registry.ByRole(registry.RoleBacklogProvider)) != 1 {
+		t.Errorf("the GitHub Issues default is missing: %+v, %v", gh, ok)
+	}
+	var starters []registry.Component
+	for _, c := range s.Registry.ByRole(registry.RoleStarter) {
+		if c.Provider == Provider {
+			starters = append(starters, c)
+		}
+	}
+	locators := s.Registry.ByRole(registry.RoleRepositoryLocator)
 	if len(starters) != 1 || starters[0].Name != "local-path-starter" || starters[0].StarterLayer != registry.LayerFallback {
 		t.Errorf("starters = %+v", starters)
 	}

@@ -1,4 +1,4 @@
-// Package bootstrap performs first-use setup of the included reference package
+// Package bootstrap performs first-use setup of the included default packages
 // through the shared administrative journal. Lifecycle history preserves
 // explicit policy decisions and deliberate removal: setup runs once, never
 // repairs or replaces an installed copy because the binary changed, and never
@@ -21,6 +21,9 @@ import (
 
 // Provider is the identity the reference package installs under.
 var Provider = adminstate.ReferenceProvider
+
+// GitHubProvider is the identity of the included GitHub Issues package.
+var GitHubProvider = pluginid.Provider{Marketplace: pluginid.Builtin, Plugin: "github-issues"}
 
 // LocatorPolicyEntry is the seed Locator's fully qualified identifier in
 // repository_resolution.locators.
@@ -74,8 +77,14 @@ func EnsureSeedLocked(h workhome.Home, s *adminstate.Session) error {
 	if err != nil {
 		return diag.Wrap(diag.BootstrapFailed, err, "no included reference package for this platform")
 	}
-	if err = installLocked(h, s, snap); err != nil {
-		return err
+	// A default the user already added explicitly is left as they have it.
+	for _, p := range []pluginid.Provider{Provider, GitHubProvider} {
+		if _, ok := s.Registry.PackageByProvider(p); ok && p != Provider {
+			continue
+		}
+		if err = installLocked(h, s, snap, p); err != nil {
+			return err
+		}
 	}
 	if !s.Lifecycle.PolicyHandled {
 		if !slices.Contains(s.Config.RepositoryResolution.Locators, LocatorPolicyEntry) {
@@ -88,14 +97,14 @@ func EnsureSeedLocked(h workhome.Home, s *adminstate.Session) error {
 	return nil
 }
 
-// installLocked publishes the builtin reference entry as an independent managed
+// installLocked publishes a builtin entry as an independent managed
 // copy and registers it as enabled. It resolves the code-owned offer and runs
 // the same validation, copy and registration every marketplace entry goes
 // through, so the default has no installation path of its own.
-func installLocked(h workhome.Home, s *adminstate.Session, snap *marketplace.Snapshot) error {
-	entry, err := snap.Resolve(pluginid.BuiltinRegistrationID, Provider.Plugin)
+func installLocked(h workhome.Home, s *adminstate.Session, snap *marketplace.Snapshot, p pluginid.Provider) error {
+	entry, err := snap.Resolve(pluginid.BuiltinRegistrationID, p.Plugin)
 	if err != nil {
-		return errors.New("the included offer does not contain the reference package")
+		return errors.New("the included offer does not contain " + p.Plugin)
 	}
 	defer entry.Close()
 	stage, err := s.NewStage()

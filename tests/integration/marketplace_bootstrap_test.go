@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,7 +54,7 @@ func TestRegistrationBeforeFirstUseDoesNotHandlePolicyAndSetupSeedsOnce(t *testi
 	if l := lifecycleOf(t, h); !l.Initialized || !l.PolicyHandled || l.Removed {
 		t.Fatalf("setup lifecycle = %+v", l)
 	}
-	if got := installedIDs(readInventory(t, h, 0)); len(got) != 1 || got[0] != "work-reference@builtin" {
+	if got := installedIDs(readInventory(t, h, 0)); !slices.Equal(got, []string{"github-issues@builtin", "work-reference@builtin"}) {
 		t.Fatalf("installed = %v", got)
 	}
 	if !strings.Contains(policyList(t, h), referenceLocator) {
@@ -94,7 +95,7 @@ func TestExplicitPolicyChoiceSurvivesFirstSetup(t *testing.T) {
 	if !strings.Contains(policy, "loc@team/find") || strings.Contains(policy, "work-reference") {
 		t.Fatalf("setup overwrote an explicit policy: %s", policy)
 	}
-	if got := installedIDs(readInventory(t, h, 0)); len(got) != 2 {
+	if got := installedIDs(readInventory(t, h, 0)); len(got) != 3 {
 		t.Fatalf("the default must still be installed: %v", got)
 	}
 }
@@ -122,7 +123,7 @@ func TestDisabledAndRemovedDefaultsAreNeverRestoredAutomatically(t *testing.T) {
 	firstUse(t, h)
 	h.run(t, h.root, 0, "plugin", "marketplace", "upgrade")
 	inv := readInventory(t, h, 0)
-	if len(inv.Installed) != 1 || inv.Installed[0].Enabled {
+	if len(inv.Installed) != 2 || inv.Installed[1].Enabled {
 		t.Fatalf("a disabled default was restored: %+v", inv.Installed)
 	}
 
@@ -133,7 +134,7 @@ func TestDisabledAndRemovedDefaultsAreNeverRestoredAutomatically(t *testing.T) {
 	}
 	firstUse(t, h)
 	h.run(t, h.root, 0, "plugin", "marketplace", "upgrade")
-	if got := installedIDs(readInventory(t, h, 0)); len(got) != 0 {
+	if got := installedIDs(readInventory(t, h, 0)); !slices.Equal(got, []string{"github-issues@builtin"}) {
 		t.Fatalf("a removed default was resurrected: %v", got)
 	}
 	if strings.Contains(policyList(t, h), "work-reference") {
@@ -159,14 +160,14 @@ func TestDamagedDefaultIsReportedAndOnlyExplicitReinstallRepairsIt(t *testing.T)
 	firstUse(t, h)
 	h.run(t, h.root, 0, "plugin", "marketplace", "upgrade")
 	inv := readInventory(t, h, 0)
-	if len(inv.Installed) != 1 || inv.Installed[0].InspectionStatus == "ready" {
+	if len(inv.Installed) != 2 || inv.Installed[1].InspectionStatus == "ready" {
 		t.Fatalf("damage was hidden: %+v", inv.Installed)
 	}
 
 	h.run(t, h.root, 2, "plugin", "add", "work-reference@builtin") // replacing needs --yes
 	h.run(t, h.root, 0, "plugin", "add", "work-reference@builtin", "--yes")
 	inv = readInventory(t, h, 0)
-	if inv.Installed[0].InspectionStatus != "ready" {
+	if inv.Installed[1].InspectionStatus != "ready" {
 		t.Fatalf("reinstall did not repair: %+v", inv.Installed)
 	}
 	if strings.Contains(policyList(t, h), "work-reference") {

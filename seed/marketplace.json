@@ -8,6 +8,11 @@
       "name": "work-reference",
       "path": "plugins/work-reference",
       "description": "Reference Starter and Repository Locator that work offline"
+    },
+    {
+      "name": "github-issues",
+      "path": "plugins/github-issues",
+      "description": "GitHub Issues backlog and issue Starter (uses the gh CLI)"
     }
   ]
 }
