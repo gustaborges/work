@@ -1,6 +1,6 @@
 <!-- SPECKIT START -->
 For technologies, project structure, commands and active feature guidance, read
-`specs/010-agent-skills/plan.md`.
+`specs/011-repository-backlog/plan.md`.
 
 Active feature: **010 — Agent Skills for Work Plugin Authors**. Implementation
 is in progress against develop revision 161cf23. The owner approved S0;
