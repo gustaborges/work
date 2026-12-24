@@ -26,6 +26,6 @@ func newRepositoryCmd() *cobra.Command {
 	// prints Cobra's plain "Available Commands" listing, which already
 	// satisfies "grouped help for locator/policy/root" (contracts/
 	// cli-work-repository.md).
-	cmd.AddCommand(newRepositoryLocatorCmd(), newRepositoryPolicyCmd(), newRepositoryRootCmd())
+	cmd.AddCommand(newRepositoryLocatorCmd(), newRepositoryPolicyCmd(), newRepositoryRootCmd(), newRepositoryBacklogCmd())
 	return cmd
 }

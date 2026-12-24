@@ -41,6 +41,8 @@ func newRootCmd() *cobra.Command {
 	_ = root.PersistentFlags().MarkHidden("json")
 
 	start := newStartCmd()
+	backlogCmd := newBacklogCmd()
+	backlogCmd.GroupID = groupDaily
 	resume := newResumeCmd()
 	archive := newArchiveCmd()
 	status := newStatusCmd()
@@ -64,7 +66,7 @@ func newRootCmd() *cobra.Command {
 	plugin.GroupID = groupAdmin
 	convention.GroupID = groupAdmin
 
-	root.AddCommand(start, resume, archive, status, link, importCmd, shellInit, repository, plugin, convention, skills)
+	root.AddCommand(start, backlogCmd, resume, archive, status, link, importCmd, shellInit, repository, plugin, convention, skills)
 
 	installHelp(root)
 
