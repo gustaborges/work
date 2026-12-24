@@ -99,7 +99,11 @@ func runImports(cmd *cobra.Command, home workhome.Home, current workcontext.Cont
 		}})
 		if err == nil {
 			completed++
-			fmt.Fprintf(cmd.OutOrStdout(), "work: imported %s %s %d\n", current.State.Work.ID, name, result.Count)
+			line := fmt.Sprintf("work: imported %s %s %d", current.State.Work.ID, name, result.Count)
+			if result.Replaced > 0 {
+				line += fmt.Sprintf(" replaced %d", result.Replaced)
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), line)
 			continue
 		}
 		var failure *diag.Error

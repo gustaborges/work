@@ -11,6 +11,7 @@ import (
 	"github.com/gustaborges/work/internal/lockfile"
 	"github.com/gustaborges/work/internal/plugin"
 	"github.com/gustaborges/work/internal/registry"
+	"github.com/gustaborges/work/internal/work"
 	"github.com/gustaborges/work/internal/workcontext"
 	"github.com/gustaborges/work/internal/workhome"
 )
@@ -74,6 +75,10 @@ func RefreshQueries(reg *registry.Registry, s Subject) []LinkQuery {
 // refreshDiscovery reports whether c may look for its link again, and with
 // which inputs.
 func refreshDiscovery(reg *registry.Registry, c registry.Component, s Subject) (bool, map[string]any) {
+	// A review is of one pull request: no refresh looks for links in it.
+	if s.State.Work.StartMode == work.StartModeReview {
+		return false, nil
+	}
 	if ok, _ := subscribed(reg, c, plugin.EventRefreshRequested, s.Starter); !ok {
 		return false, nil
 	}

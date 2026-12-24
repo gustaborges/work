@@ -19,7 +19,13 @@
 // commit the Work's branch was created from, and link_details holds what Linkers
 // reported about each link.
 //
-// Read accepts schema 1 through 4; Write always emits schema 4, so an older
+// Schema 5 is an additive superset of schema 4: imports records, per imported
+// file, which Importer wrote it and the hash of what it wrote (ADR-0041).
+//
+// Schema 6 is an additive superset of schema 5: work.start_mode gains "review"
+// and work.head_commit records the commit a review was fetched at (ADR-0042).
+//
+// Read accepts schema 1 through 6; Write always emits schema 6, so an older
 // file is upgraded in place the first time it is rewritten.
 package work
 
@@ -29,13 +35,23 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
+	"path/filepath"
+	"regexp"
 	"time"
 
 	"github.com/gustaborges/work/internal/atomicfile"
+	"github.com/gustaborges/work/internal/pluginid"
 )
 
 // Schema is the schema version Write always emits.
-const Schema = 4
+const Schema = 6
+
+// schemaImports is the first schema that may carry imports.
+const schemaImports = 5
+
+// schemaReview is the first schema that may describe a review.
+const schemaReview = 6
 
 // schemaMin is the oldest schema version Read accepts.
 const schemaMin = 1
@@ -54,7 +70,26 @@ const (
 	StartModeNew          = "new"
 	StartModeFork         = "fork"
 	StartModeContribution = "contribution"
+	// StartModeReview marks a disposable review of someone else's pull request.
+	StartModeReview = "review"
 )
+
+// Areas are the workspace directories that hold Works, one level above each
+// Work directory.
+const (
+	AreaInProgress = StatusInProgress
+	AreaReviews    = "reviews"
+	AreaArchived   = StatusArchived
+)
+
+// Areas lists every area a Work can live in.
+var Areas = []string{AreaInProgress, AreaReviews, AreaArchived}
+
+// ReviewLinkKey is the link that identifies what a review is of. There is at
+// most one review per value.
+const ReviewLinkKey = "scm.pull_request"
+
+var fullObjectName = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
 // State is a whole work-state.json document.
 type State struct {
@@ -64,6 +99,37 @@ type State struct {
 	Links  map[string]string `json:"links"`
 	// LinkDetails is keyed like Links. Absent when nothing was ever checked.
 	LinkDetails map[string]LinkDetails `json:"link_details,omitempty"`
+	// Imports is keyed by the file's slash-separated path relative to the Work
+	// directory. Directories are never recorded.
+	Imports map[string]ImportRecord `json:"imports,omitempty"`
+}
+
+// ImportRecord says which Importer last wrote a file and what it wrote, which
+// is what allows that Importer, and no other, to replace it while unchanged.
+type ImportRecord struct {
+	// Importer is the qualified name plugin@marketplace/name.
+	Importer string `json:"importer"`
+	// RegistrationID is the source registration of the Importer's package, so a
+	// re-added marketplace does not inherit ownership.
+	RegistrationID string `json:"registration_id"`
+	// SHA256 is the lowercase hex digest of the content written.
+	SHA256 string `json:"sha256"`
+}
+
+func (r ImportRecord) validate(rel string) error {
+	if rel == "." || path.Clean(rel) != rel || !filepath.IsLocal(filepath.FromSlash(rel)) {
+		return fmt.Errorf("the path must be clean and relative to the Work")
+	}
+	if _, err := pluginid.ParseRef(r.Importer); err != nil {
+		return fmt.Errorf("importer: %w", err)
+	}
+	if err := pluginid.ValidateRegistrationID(r.RegistrationID); err != nil {
+		return fmt.Errorf("registration_id: %w", err)
+	}
+	if err := pluginid.ValidateHexDigest(r.SHA256); err != nil {
+		return fmt.Errorf("sha256: %w", err)
+	}
+	return nil
 }
 
 // WorkSection is the core-governed "work" object. Plugins never write here.
@@ -81,9 +147,21 @@ type WorkSection struct {
 	BranchConvention string `json:"branch_convention,omitempty"`
 	// BaseCommit is the full object ID the branch was created from. It never
 	// changes, and Works created before schema 4 have none.
-	BaseCommit     string `json:"base_commit,omitempty"`
+	BaseCommit string `json:"base_commit,omitempty"`
+	// HeadCommit is the commit a review was fetched at; only reviews have one.
+	// For a review, BaseCommit is where it diverged from BaseBranch.
+	HeadCommit     string `json:"head_commit,omitempty"`
 	CreatedAt      string `json:"created_at"`
 	LastAccessedAt string `json:"last_accessed_at"`
+}
+
+// Area is the workspace directory the Work belongs in. A review stays
+// "in-progress" but lives apart from the other active Works.
+func (w WorkSection) Area() string {
+	if w.StartMode == StartModeReview {
+		return AreaReviews
+	}
+	return w.Status
 }
 
 // Read parses a work-state.json file. Unknown fields are rejected (the schema is
@@ -97,7 +175,7 @@ func Read(path string) (*State, error) {
 }
 
 // Decode parses work-state.json bytes without touching the filesystem. It
-// accepts schema 1 through 4 and rejects a structurally impossible document (an
+// accepts schema 1 through 6 and rejects a structurally impossible document (an
 // unsupported schema version, or a schema-1 document that is archived or
 // carries archived_at).
 func Decode(data []byte) (*State, error) {
@@ -124,7 +202,7 @@ func Decode(data []byte) (*State, error) {
 	return &s, nil
 }
 
-// Write validates s, forces schema 4, and writes it to path atomically.
+// Write validates s, forces schema 6, and writes it to path atomically.
 func Write(path string, s *State) error {
 	return WriteContext(context.Background(), path, s)
 }
@@ -169,7 +247,7 @@ func (s *State) Archive(now time.Time) {
 	s.Work.LastAccessedAt = ts
 }
 
-// Validate enforces the schema constraints. It accepts schema 1 through 4; the
+// Validate enforces the schema constraints. It accepts schema 1 through 6; the
 // schema-2 rules (archived_at present iff status == "archived") also hold for
 // a schema-1 document, which is always in-progress with no archived_at. The
 // schema-3 rule (slug and branch_convention present iff start_mode !=
@@ -219,8 +297,15 @@ func (s *State) Validate() error {
 		if w.Slug != "" || w.BranchConvention != "" {
 			return fmt.Errorf("work-state: work.slug and work.branch_convention must be absent when start_mode is %q", StartModeContribution)
 		}
+	case StartModeReview:
+		if err := s.validateReview(); err != nil {
+			return err
+		}
 	default:
-		return fmt.Errorf("work-state: work.start_mode = %q, want %q, %q, or %q", w.StartMode, StartModeNew, StartModeContribution, StartModeFork)
+		return fmt.Errorf("work-state: work.start_mode = %q, want %q, %q, %q, or %q", w.StartMode, StartModeNew, StartModeContribution, StartModeFork, StartModeReview)
+	}
+	if w.StartMode != StartModeReview && w.HeadCommit != "" {
+		return fmt.Errorf("work-state: work.head_commit is only recorded for a review")
 	}
 	stamps := map[string]string{"created_at": w.CreatedAt, "last_accessed_at": w.LastAccessedAt}
 	if w.ArchivedAt != "" {
@@ -238,6 +323,36 @@ func (s *State) Validate() error {
 		if err := d.validate(); err != nil {
 			return fmt.Errorf("work-state: link_details[%q]: %w", key, err)
 		}
+	}
+	if s.Imports != nil && s.Schema < schemaImports {
+		return fmt.Errorf("work-state: imports requires schema >= %d", schemaImports)
+	}
+	for rel, r := range s.Imports {
+		if err := r.validate(rel); err != nil {
+			return fmt.Errorf("work-state: imports[%q]: %w", rel, err)
+		}
+	}
+	return nil
+}
+
+func (s *State) validateReview() error {
+	w := s.Work
+	if s.Schema < schemaReview {
+		return fmt.Errorf("work-state: a review requires schema >= %d", schemaReview)
+	}
+	if w.Slug != "" || w.BranchConvention != "" {
+		return fmt.Errorf("work-state: work.slug and work.branch_convention must be absent for a review")
+	}
+	if w.Status != StatusInProgress {
+		return fmt.Errorf("work-state: a review cannot be archived")
+	}
+	for name, val := range map[string]string{"base_commit": w.BaseCommit, "head_commit": w.HeadCommit} {
+		if !fullObjectName.MatchString(val) {
+			return fmt.Errorf("work-state: work.%s must be a full object name for a review", name)
+		}
+	}
+	if s.Links[ReviewLinkKey] == "" || !s.LinkDetails[ReviewLinkKey].Pinned {
+		return fmt.Errorf("work-state: a review requires a pinned %s link", ReviewLinkKey)
 	}
 	return nil
 }

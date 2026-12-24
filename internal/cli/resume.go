@@ -93,6 +93,8 @@ func runResume(cmd *cobra.Command, target string, jsonSet bool) error {
 		case worklist.NotFound:
 			return diag.New(diag.TargetNotFound, "no Work has that id").
 				WithHint("run `work resume` with no id to pick from the active Works")
+		case worklist.Review:
+			return reviewNotAccepted("work resume")
 		case worklist.Archived:
 			return diag.New(diag.TargetArchived, "that Work is archived and cannot be resumed").
 				WithHint("run `work resume` with no id to pick from the active Works")
@@ -112,7 +114,7 @@ func runResume(cmd *cobra.Command, target string, jsonSet bool) error {
 				"pass a Work id to resume; run `work resume` in a terminal to pick from the list")
 		}
 		worklist.AttachLinks(rows, cfg.ListedLinks())
-		links := startListLinks(ctx, errOut, home, cfg, rows)
+		links := startListLinks(ctx, errOut, home, cfg, cfg.ListedLinks(), rows)
 		defer links.stop()
 		opts := make([]present.Option[worklist.WorkRow], len(rows))
 		for i, r := range rows {
@@ -165,6 +167,12 @@ func runResume(cmd *cobra.Command, target string, jsonSet bool) error {
 		shellintegration.ReportNoIntegration(errOut, res.WorktreePath, shellintegration.DetectShell())
 	}
 	return nil
+}
+
+// reviewNotAccepted is why command refuses a review that was named.
+func reviewNotAccepted(command string) error {
+	return diag.Newf(diag.Usage, "that Work is a review, which `%s` does not accept", command).
+		WithHint("Use `work review resume` to return to it, or `work review remove` to delete it.")
 }
 
 // resumeNoWorks handles the three flows when no workspace root is configured and

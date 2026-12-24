@@ -1,6 +1,8 @@
 package plugin
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -333,5 +335,82 @@ func TestManifestCannotSupplyRetainedEnablement(t *testing.T) {
 	_, err := Parse([]byte(`{"name":"demo","version":"1.0.0","enabled":false,"components":[],"conventions":[]}`))
 	if err == nil {
 		t.Fatal("manifest accepted retained state")
+	}
+}
+
+func manifest(components string) string {
+	return `{"name":"p","version":"1","conventions":[],"components":[` + components + `]}`
+}
+
+func reviewer(fields string) string {
+	return `{"name":"r","role":"reviewer","entrypoint":"r","display_name":"R"` + fields + `}`
+}
+
+func TestParseReviewerAndProviders(t *testing.T) {
+	m, err := Parse([]byte(manifest(reviewer(`,"runtime":"sh","description":"d",
+		"requires":["diffs",{"capability":"scm.pull_request.comments","into":"context/comments"}],
+		"optional":[{"capability":"scm.pull_request.description"}]`) + `,
+		{"name":"diffs","role":"importer","entrypoint":"d"},
+		{"name":"comments","role":"importer","entrypoint":"c","provides":"scm.pull_request.comments",
+		 "pattern":"^https://","into":"context","inputs":["link:scm.pull_request","link:x.y:optional"]}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Item{{Importer: "diffs"}, {Capability: "scm.pull_request.comments", Into: "context/comments"}}
+	if got := m.Components[0].Requires; !slices.Equal(got, want) {
+		t.Errorf("requires = %+v", got)
+	}
+	data, err := json.Marshal(m.Components[0].Requires)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var again []Item
+	if err := json.Unmarshal(data, &again); err != nil || !slices.Equal(again, want) {
+		t.Errorf("round trip of %s = %+v, %v", data, again, err)
+	}
+}
+
+func TestParseReviewerAndProviderRefusals(t *testing.T) {
+	provider := func(fields string) string {
+		return `{"name":"i","role":"importer","entrypoint":"i","provides":"a.b"` + fields + `}`
+	}
+	cases := map[string]struct{ in, want string }{
+		"reviewer without display_name":    {`{"name":"r","role":"reviewer","entrypoint":"r"}`, `requires field "display_name"`},
+		"reviewer with blank display_name": {`{"name":"r","role":"reviewer","entrypoint":"r","display_name":" "}`, "display_name"},
+		"reviewer with on":                 {reviewer(`,"on":[]`), `forbids field "on"`},
+		"reviewer with inputs":             {reviewer(`,"inputs":[]`), `forbids field "inputs"`},
+		"reviewer with provides":           {reviewer(`,"provides":"a.b"`), `forbids field "provides"`},
+		"reviewer with into":               {reviewer(`,"into":"a"`), `forbids field "into"`},
+		"starter with requires":            {`{"name":"s","role":"starter","entrypoint":"s","requires":[]}`, `forbids field "requires"`},
+		"linker with provides":             {`{"name":"l","role":"linker","entrypoint":"l","key":"a.b","manual":{"display_name":"L"},"provides":"a.b"}`, `forbids field "provides"`},
+		"unknown importer":                 {reviewer(`,"requires":["nope"]`), "not an importer"},
+		"empty item":                       {reviewer(`,"requires":[""]`), "non-empty"},
+		"item of another type":             {reviewer(`,"requires":[1]`), "capability object"},
+		"unknown item field":               {reviewer(`,"requires":[{"capability":"a.b","x":1}]`), "unknown field"},
+		"item without capability":          {reviewer(`,"requires":[{}]`), "capability"},
+		"private capability":               {reviewer(`,"requires":[{"capability":"plugin.p.x"}]`), "private"},
+		"item twice":                       {reviewer(`,"requires":[{"capability":"a.b"}],"optional":[{"capability":"a.b","into":"c"}]`), "more than once"},
+		"item into outside":                {reviewer(`,"requires":[{"capability":"a.b","into":"../x"}]`), "into"},
+		"item into empty":                  {reviewer(`,"requires":[{"capability":"a.b","into":""}]`), "into"},
+		"private provides":                 {`{"name":"i","role":"importer","entrypoint":"i","provides":"plugin.p.x"}`, "private"},
+		"empty provides":                   {`{"name":"i","role":"importer","entrypoint":"i","provides":""}`, "provides"},
+		"pattern without provides":         {`{"name":"i","role":"importer","entrypoint":"i","manual":{"display_name":"I"},"pattern":"x","inputs":["link:a.b"]}`, "requires provides"},
+		"pattern that does not compile":    {provider(`,"pattern":"(","inputs":["link:a.b"]`), "regular expression"},
+		"pattern without a link":           {provider(`,"pattern":"x","inputs":["link:a.b:optional","meta:a.c"]`), "exactly one"},
+		"pattern with two links":           {provider(`,"pattern":"x","inputs":["link:a.b","link:a.c"]`), "exactly one"},
+		"into absolute":                    {provider(`,"into":"/x"`), "into"},
+		"into dot":                         {provider(`,"into":"."`), "into"},
+		"into not clean":                   {provider(`,"into":"a//b"`), "into"},
+		"into parent":                      {provider(`,"into":"a/../b"`), "into"},
+		"into worktree":                    {provider(`,"into":"WorkTree/x"`), "into"},
+		"into snapshot":                    {provider(`,"into":"work-state.json"`), "into"},
+		"into backslash":                   {provider(`,"into":"a\\b"`), "into"},
+		"importer nothing runs":            {`{"name":"i","role":"importer","entrypoint":"i"}`, "at least one of"},
+	}
+	for name, c := range cases {
+		_, err := Parse([]byte(manifest(c.in)))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: error %v does not contain %q", name, err, c.want)
+		}
 	}
 }

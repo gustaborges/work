@@ -1,9 +1,11 @@
 package extension
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"strings"
 
@@ -14,19 +16,26 @@ import (
 	"github.com/gustaborges/work/internal/plugin"
 	"github.com/gustaborges/work/internal/registry"
 	"github.com/gustaborges/work/internal/staging"
+	"github.com/gustaborges/work/internal/work"
 	"github.com/gustaborges/work/internal/workcontext"
 	"github.com/gustaborges/work/internal/workhome"
 )
 
-// ImportParams captures one provider and canonical destination. Automatic
-// callers retain their event policy; manual callers reload retained state.
+// ImportParams captures one provider and canonical destination.
 type ImportParams struct {
 	Home      workhome.Home
 	Expected  workcontext.Context
 	Component registry.Component
 	Reload    func() (*registry.Registry, error)
-	Automatic bool
-	Starter   registry.Component
+	// Select re-reads the chosen component from reg, under the caller's policy
+	// for why it may run; nil means SelectManual. ImportOne calls it before the
+	// Importer runs and again under the Work lock.
+	Select Select
+	// Starter resolves the inputs and subscriptions that depend on it. Only
+	// automatic imports have one.
+	Starter registry.Component
+	// Into overrides the folder the component declares for its files.
+	Into string
 	// Started, when set, runs once validation has passed and just before the
 	// Importer is invoked, so callers announce only work that actually begins.
 	Started      func()
@@ -37,10 +46,32 @@ type ImportParams struct {
 	afterCommit  func()
 }
 
+// Select finds the Importer qualified in reg if it may still run for s. It
+// reports false when it may not.
+type Select func(reg *registry.Registry, s Subject, qualified string) (registry.Component, bool, error)
+
+// SelectManual chooses an Importer the user asked for by name.
+func SelectManual(reg *registry.Registry, _ Subject, qualified string) (registry.Component, bool, error) {
+	c, err := ResolveManual(reg, plugin.RoleImporter, qualified)
+	return c, err == nil, err
+}
+
+// selectAutomatic chooses an Importer that still subscribes to start:finalized.
+func selectAutomatic(reg *registry.Registry, s Subject, qualified string) (registry.Component, bool, error) {
+	for _, d := range Eligible(reg, plugin.RoleImporter, StartFinalized, s) {
+		if d.Component.QualifiedName() == qualified {
+			return d.Component, true, nil
+		}
+	}
+	return registry.Component{}, false, nil
+}
+
 // ImportResult reports only committed entries and whether invocation began.
 type ImportResult struct {
-	Count int
-	Ran   bool
+	// Count is the files and directories newly created; Replaced is the files
+	// whose content changed.
+	Count, Replaced int
+	Ran             bool
 }
 
 var importMessages = map[diag.Category]string{
@@ -56,11 +87,17 @@ var importMessages = map[diag.Category]string{
 }
 
 // ImportOne runs outside the Work lock, then validates, applies, cleans and
-// commits under that lock. Cleanup and compensation never use cancelled ctx.
+// commits under that lock. Saving the import record in the snapshot is the commit
+// point for added and replaced files. Cleanup and compensation never use
+// cancelled ctx.
 func ImportOne(ctx context.Context, p ImportParams) (result ImportResult, err error) {
 	failure := func(cat diag.Category, cause error) error {
 		hint := "Check the plugin and Work directory; use WORK_DEBUG=1 for details."
 		message := importMessages[cat]
+		var refusal *staging.Refusal
+		if cat == diag.ExtensionOutputRefused && errors.As(cause, &refusal) {
+			message += ": " + strings.TrimPrefix(refusal.Error(), "staging: ")
+		}
 		switch {
 		case cat == diag.ExtensionCleanupFailed:
 			hint = "Cleanup could not finish. Use WORK_DEBUG=1 to inspect unresolved paths and removal errors before retrying."
@@ -82,22 +119,16 @@ func ImportOne(ctx context.Context, p ImportParams) (result ImportResult, err er
 		if err != nil {
 			return current, registry.Component{}, err
 		}
-		var c registry.Component
-		if p.Automatic {
-			for _, d := range Eligible(reg, plugin.RoleImporter, StartFinalized, Subject{State: current.State, WorktreePath: current.WorktreePath, Starter: p.Starter}) {
-				if d.Component.QualifiedName() == p.Component.QualifiedName() {
-					c = d.Component
-					break
-				}
-			}
-			if c.Name == "" {
-				return current, c, failure(diag.ManualComponentUnavailable, nil)
-			}
-		} else {
-			c, err = ResolveManual(reg, plugin.RoleImporter, p.Component.QualifiedName())
-			if err != nil {
-				return current, c, err
-			}
+		choose := p.Select
+		if choose == nil {
+			choose = SelectManual
+		}
+		c, ok, err := choose(reg, Subject{State: current.State, WorktreePath: current.WorktreePath, Starter: p.Starter}, p.Component.QualifiedName())
+		if err != nil {
+			return current, c, err
+		}
+		if !ok {
+			return current, c, failure(diag.ManualComponentUnavailable, nil)
 		}
 		if !reflect.DeepEqual(c, p.Component) {
 			return current, c, failure(diag.ManualComponentUnavailable, fmt.Errorf("provider changed"))
@@ -189,7 +220,15 @@ func ImportOne(ctx context.Context, p ImportParams) (result ImportResult, err er
 	if err != nil {
 		return result, err
 	}
-	plan, err := staging.Build(stage.Dir, current.WorkDir)
+	pkg, ok := reg.PackageByProvider(c.Provider)
+	if !ok {
+		return result, failure(diag.ManualComponentUnavailable, fmt.Errorf("provider package is not installed"))
+	}
+	owner := work.ImportRecord{Importer: c.QualifiedName(), RegistrationID: pkg.Provenance.RegistrationID}
+	if err := stage.Place(cmp.Or(p.Into, c.Into)); err != nil {
+		return result, failure(diag.ExtensionPersistFailed, err)
+	}
+	plan, err := staging.Build(stage.Dir, current.WorkDir, ownedFiles(current.State, owner))
 	classify := func(err error) error {
 		cat := diag.ExtensionPersistFailed
 		var refusal *staging.Refusal
@@ -221,12 +260,51 @@ func ImportOne(ctx context.Context, p ImportParams) (result ImportResult, err er
 	if ctx.Err() != nil {
 		return result, failure(diag.Cancelled, ctx.Err())
 	}
+	if len(applied.Written) > 0 {
+		recordImports(current.State, owner, applied.Written)
+		if err := work.WriteContext(ctx, current.SnapshotPath, current.State); err != nil {
+			return result, classify(err)
+		}
+	}
 	if err := applied.Commit(); err != nil {
 		return result, failure(diag.ExtensionPersistFailed, err)
 	}
-	result.Count = applied.Created
+	result.Count, result.Replaced = applied.Created, applied.Replaced
 	if p.afterCommit != nil {
 		p.afterCommit()
 	}
 	return result, nil
+}
+
+// ownedFiles returns the path to hash map of the files owner, ignoring its
+// SHA256, last wrote.
+func ownedFiles(st *work.State, owner work.ImportRecord) map[string]string {
+	owned := map[string]string{}
+	for rel, r := range st.Imports {
+		if r.Importer == owner.Importer && r.RegistrationID == owner.RegistrationID {
+			owned[rel] = r.SHA256
+		}
+	}
+	return owned
+}
+
+// recordImports makes owner the owner of every written file. Other entries that
+// differ only in letter case are dropped, so a case-insensitive filesystem
+// cannot leave two owners for one file.
+func recordImports(st *work.State, owner work.ImportRecord, written map[string]string) {
+	maps.DeleteFunc(st.Imports, func(rel string, _ work.ImportRecord) bool {
+		for w := range written {
+			if strings.EqualFold(rel, w) {
+				return true
+			}
+		}
+		return false
+	})
+	if st.Imports == nil {
+		st.Imports = map[string]work.ImportRecord{}
+	}
+	for rel, sum := range written {
+		owner.SHA256 = sum
+		st.Imports[rel] = owner
+	}
 }

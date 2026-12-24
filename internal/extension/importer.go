@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	"github.com/gustaborges/work/internal/diag"
 	"github.com/gustaborges/work/internal/ipc"
@@ -40,48 +39,49 @@ func (r *runner) runImporter(ctx context.Context, d Decision) bool {
 	r.emit(Event{Kind: Running, Component: name, Operation: OpImport})
 
 	// Capture the real destination before invocation, just as automatic link
-	// publication does. Temp directories can contain symlinks or short names.
-	dir := r.c.WorkDir
-	if real, err := filepath.EvalSymlinks(dir); err == nil {
-		dir = real
-	}
-	snapshot := r.c.SnapshotPath
-	if real, err := filepath.EvalSymlinks(filepath.Dir(snapshot)); err == nil {
-		snapshot = filepath.Join(real, filepath.Base(snapshot))
-	}
-	result, err := ImportOne(ctx, ImportParams{Home: r.c.Home, Expected: workcontext.Context{State: r.state, WorkDir: dir, SnapshotPath: snapshot, WorktreePath: r.c.WorktreePath}, Component: d.Component, Automatic: true, Starter: r.c.Starter, Reload: func() (*registry.Registry, error) { return r.reload(ctx, d.Component) }})
+	// publication does.
+	dir, snapshot := r.realPaths()
+	result, err := ImportOne(ctx, ImportParams{Home: r.c.Home, Expected: workcontext.Context{State: r.state, WorkDir: dir, SnapshotPath: snapshot, WorktreePath: r.c.WorktreePath}, Component: d.Component, Select: selectAutomatic, Starter: r.c.Starter, Reload: func() (*registry.Registry, error) { return r.reload(ctx, d.Component) }})
 	if result.Ran {
 		r.report.Ran++
 	}
 	if err != nil {
-		var category diag.Category
-		if d, ok := errors.AsType[*diag.Error](err); ok {
-			category = d.Category
-		}
-		switch category {
-		case diag.Cancelled:
+		var failure *diag.Error
+		if errors.As(err, &failure) && failure.Category == diag.Cancelled {
 			r.interrupted(ctx, name, OpImport)
 			return false
-		case diag.ExtensionStartFailed, diag.ExtensionFailed, diag.ExtensionResponseInvalid:
-			var failure *Failure
-			if errors.As(err, &failure) {
-				return r.warnRun(ctx, name, OpImport, noneAdded, failure.Err, ipc.Result{ExitCode: failure.ExitCode, Stderr: failure.Stderr, Exited: category != diag.ExtensionStartFailed})
-			}
-		case diag.ExtensionOutputRefused:
-			r.warn(r.stagingWarning(name, err))
-			return true
 		}
-		summary := "Work could not add its files; " + noneAdded
-		if category == diag.ExtensionCleanupFailed {
-			summary = "cleanup needs recovery; inspect the retained cause with WORK_DEBUG=1"
-		}
-		r.warn(r.warning(diag.WarnExtensionPersistFailed, name, OpImport, summary).WithCause(err))
-		return true
+		return r.warnImport(ctx, name, err)
 	}
 	n := result.Count
 	if n > 0 {
 		r.emit(Event{Kind: Imported, Component: name, Operation: OpImport, Count: n})
 	}
+	return true
+}
+
+// warnImport turns a failed import into its warning. It reports false when the
+// failure was an interrupt, which ends the whole run.
+func (r *runner) warnImport(ctx context.Context, name string, err error) bool {
+	var category diag.Category
+	if d, ok := errors.AsType[*diag.Error](err); ok {
+		category = d.Category
+	}
+	switch category {
+	case diag.ExtensionStartFailed, diag.ExtensionFailed, diag.ExtensionResponseInvalid:
+		var failure *Failure
+		if errors.As(err, &failure) {
+			return r.warnRun(ctx, name, OpImport, noneAdded, failure.Err, ipc.Result{ExitCode: failure.ExitCode, Stderr: failure.Stderr, Exited: category != diag.ExtensionStartFailed})
+		}
+	case diag.ExtensionOutputRefused:
+		r.warn(r.stagingWarning(name, err))
+		return true
+	}
+	summary := "Work could not add its files; " + noneAdded
+	if category == diag.ExtensionCleanupFailed {
+		summary = "cleanup needs recovery; inspect the retained cause with WORK_DEBUG=1"
+	}
+	r.warn(r.warning(diag.WarnExtensionPersistFailed, name, OpImport, summary).WithCause(err))
 	return true
 }
 
@@ -98,6 +98,8 @@ func (r *runner) stagingWarning(component string, err error) diag.Warning {
 	switch ref.Reason {
 	case staging.Exists:
 		why = fmt.Sprintf("it would overwrite %q", ref.Rel)
+	case staging.Modified:
+		why = fmt.Sprintf("%q was changed since it was imported", ref.Rel)
 	case staging.ReservedPath:
 		why = fmt.Sprintf("it would write %q, which Work reserves", ref.Rel)
 	case staging.NotRegular:

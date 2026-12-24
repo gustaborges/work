@@ -86,7 +86,7 @@ func Run(ctx context.Context, p Params) (Result, error) {
 		p.ID = id.New(p.Now)
 	}
 
-	dirPath := filepath.Join(p.WorkspaceRoot, "in-progress", p.RepoName+"_"+sanitizeBranch(p.Branch))
+	dirPath := filepath.Join(p.WorkspaceRoot, work.AreaInProgress, p.RepoName+"_"+sanitizeBranch(p.Branch))
 	worktreePath := filepath.Join(dirPath, "worktree")
 	snapshotPath := filepath.Join(dirPath, "work-state.json")
 

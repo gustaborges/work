@@ -19,6 +19,9 @@ type ConfirmSpec struct {
 	Reject string // negative label, e.g. "Cancel"
 	// Receipt optionally overrides the collapsed line for the accepted case.
 	Receipt func(accepted bool) string
+	// DefaultReject makes Enter reject until the user moves the focus, for a
+	// mutation that destroys something.
+	DefaultReject bool
 }
 
 func (s ConfirmSpec) accept() string {
@@ -49,7 +52,11 @@ func newConfirmModel(io IO, spec ConfirmSpec) confirmModel {
 	// Enter is the common "continue / confirm" key across the interactive
 	// controls. Keep its initial target consistent with that contract; users can
 	// still choose the explicit Reject action with arrows, n, Esc, or Ctrl-C.
-	return confirmModel{baseFrame: newBaseFrame(io), spec: spec} // default to Accept
+	m := confirmModel{baseFrame: newBaseFrame(io), spec: spec}
+	if spec.DefaultReject {
+		m.focus = 1
+	}
+	return m
 }
 
 func (m confirmModel) Init() tea.Cmd { return nil }

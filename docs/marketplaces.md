@@ -72,6 +72,24 @@ Each `path` is relative, stays inside the marketplace and points to a package
 with a `plugin.json`. The package name must match the entry name. Packages are
 copied whole, so keep them self-contained.
 
+## Reviewers and capabilities
+
+`work review <link>` involves three kinds of component, which may come from
+different plugins:
+
+- a **Starter** that offers the `review` start mode for the forge's links;
+- **Importers** that declare what they produce with `provides` (a capability such
+  as `scm.pull_request.comments`), optionally limited to their forge's links with
+  `pattern`, and a default folder with `into`;
+- a **reviewer**, the interactive tool, which lists the capabilities (or
+  Importers of its own plugin) it `requires` and those that are `optional`.
+
+A capability is a public name for some content together with its file names and
+format, so a reviewer works with any forge whose plugin provides it. `into` also
+applies when the same Importer runs from `work import`. The bundled
+[agent skill](agent-skills.md) documents the manifest fields, the Starter's
+`modes.review` and each capability's format.
+
 ## Official `work` marketplace
 
 The Work project publishes one catalog, `work`:

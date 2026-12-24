@@ -37,10 +37,6 @@ func TestF6RoadmapJourney(t *testing.T) {
 	if _, err := os.Stat(h.log); !os.IsNotExist(err) {
 		t.Fatal("link launched a plugin", err)
 	}
-	before, err := os.ReadFile(filepath.Join(h.dir, "work-state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	out, ui = h.run(t, h.dir, 0, "import", "manual-suite@manual/importer")
 	if out != "work: imported "+h.id+" manual-suite@manual/importer 4\n" {
 		t.Fatal(out, ui)
@@ -49,6 +45,11 @@ func TestF6RoadmapJourney(t *testing.T) {
 		if b, err := os.ReadFile(filepath.Join(h.dir, rel)); err != nil || len(b) == 0 {
 			t.Fatal(rel, err)
 		}
+	}
+	// Import records its files; nothing after it may change the snapshot.
+	before, err := os.ReadFile(filepath.Join(h.dir, "work-state.json"))
+	if err != nil {
+		t.Fatal(err)
 	}
 	launches, err := os.ReadFile(h.log)
 	if err != nil {

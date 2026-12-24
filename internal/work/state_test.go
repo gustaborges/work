@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -71,7 +72,7 @@ func TestValidateRejects(t *testing.T) {
 		"contribution with slug/convention present": func(s *State) { s.Work.StartMode = "contribution" },
 		"unknown start_mode":                        func(s *State) { s.Work.StartMode = "rebase" },
 		"bad timestamp":                             func(s *State) { s.Work.CreatedAt = "yesterday" },
-		"unsupported schema":                        func(s *State) { s.Schema = 5 },
+		"unsupported schema":                        func(s *State) { s.Schema = 7 },
 		"archived without archived_at":              func(s *State) { s.Schema = 2; s.Work.Status = "archived" },
 		"archived_at without archived status":       func(s *State) { s.Schema = 2; s.Work.ArchivedAt = "2026-09-06T18:22:00Z" },
 	}
@@ -95,7 +96,7 @@ func TestWriteReadRoundTrip(t *testing.T) {
 		t.Fatalf("Read: %v", err)
 	}
 	// An older document is upgraded to the current schema on the first write.
-	if out.Work != in.Work || out.Schema != 4 {
+	if out.Work != in.Work || out.Schema != 6 {
 		t.Errorf("round trip mismatch: %+v vs %+v (schema %d)", out.Work, in.Work, out.Schema)
 	}
 
@@ -128,9 +129,9 @@ func TestDecodeSchemaRules(t *testing.T) {
 	}
 
 	// Unsupported schema version.
-	future := strings.Replace(schemaExample, `"schema": 1`, `"schema": 5`, 1)
+	future := strings.Replace(schemaExample, `"schema": 1`, `"schema": 7`, 1)
 	if _, err := Decode([]byte(future)); err == nil {
-		t.Error("Decode: want error on schema 5")
+		t.Error("Decode: want error on schema 7")
 	}
 }
 
@@ -194,7 +195,7 @@ func TestArchivedRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
-	if out.Schema != 4 || out.Work.Status != StatusArchived {
+	if out.Schema != 6 || out.Work.Status != StatusArchived {
 		t.Fatalf("archived snapshot: schema %d status %q", out.Schema, out.Work.Status)
 	}
 	if out.Work.ArchivedAt != "2026-09-06T18:22:00Z" || out.Work.LastAccessedAt != "2026-09-06T18:22:00Z" {
@@ -243,5 +244,126 @@ func TestWriteRejectsInvalid(t *testing.T) {
 	}
 	if _, err := os.Stat(path); err == nil {
 		t.Errorf("invalid state was written to disk")
+	}
+}
+
+func TestImportsRoundTripAndOlderSchemas(t *testing.T) {
+	for _, schema := range []string{"1", "2", "3", "4"} {
+		old, err := Decode([]byte(strings.Replace(schemaExample, `"schema": 1`, `"schema": `+schema, 1)))
+		if err != nil || old.Validate() != nil || old.Imports != nil {
+			t.Fatalf("schema %s: %v %v", schema, err, old)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "work-state.json")
+	in, _ := Decode([]byte(schemaExample))
+	if err := Write(path, in); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	if strings.Contains(string(raw), `"imports"`) {
+		t.Fatalf("empty imports written:\n%s", raw)
+	}
+	in.Imports = map[string]ImportRecord{"review/comments.md": validImport()}
+	if err := Write(path, in); err != nil {
+		t.Fatal(err)
+	}
+	out, err := Read(path)
+	if err != nil || !reflect.DeepEqual(out.Imports, in.Imports) {
+		t.Fatal(out, err)
+	}
+}
+
+func validImport() ImportRecord {
+	return ImportRecord{Importer: "github@acme/pr-comments", RegistrationID: "0123456789abcdef0123456789abcdef", SHA256: strings.Repeat("a", 64)}
+}
+
+func TestImportsValidation(t *testing.T) {
+	check := func(name, rel string, change func(*State, *ImportRecord)) {
+		t.Run(name, func(t *testing.T) {
+			s, _ := Decode([]byte(schemaExample))
+			s.Schema = Schema
+			r := validImport()
+			if change != nil {
+				change(s, &r)
+			}
+			s.Imports = map[string]ImportRecord{rel: r}
+			if err := s.Validate(); err == nil {
+				t.Errorf("accepted %q %+v", rel, r)
+			}
+		})
+	}
+	for _, rel := range []string{"", ".", "..", "../x", "a/../../x", "/abs", "a//b", "./a", "a/"} {
+		check("path "+rel, rel, nil)
+	}
+	check("importer", "a", func(_ *State, r *ImportRecord) { r.Importer = "pr-comments" })
+	check("registration", "a", func(_ *State, r *ImportRecord) { r.RegistrationID = "nope" })
+	check("short hash", "a", func(_ *State, r *ImportRecord) { r.SHA256 = "abc" })
+	check("uppercase hash", "a", func(_ *State, r *ImportRecord) { r.SHA256 = strings.Repeat("A", 64) })
+	check("old schema", "a", func(s *State, _ *ImportRecord) { s.Schema = 4 })
+}
+
+func reviewState() *State {
+	s := &State{
+		Schema: Schema,
+		Work: WorkSection{
+			ID: "01JB0K3M7Q8ZC4X2N6R9WFD5AE", Status: StatusInProgress, StartMode: StartModeReview,
+			Starter: "github-pr-starter", Branch: "feature/x", BaseBranch: "main",
+			BaseCommit: strings.Repeat("a", 40), HeadCommit: strings.Repeat("b", 40),
+			CreatedAt: "2026-12-24T10:00:00Z", LastAccessedAt: "2026-12-24T10:00:00Z",
+		},
+		Meta:  map[string]any{},
+		Links: map[string]string{},
+	}
+	s.SetLink(ReviewLinkKey, "https://github.com/owner/repo/pull/1", true)
+	return s
+}
+
+func TestReviewRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "work-state.json")
+	want := reviewState()
+	if err := Write(path, want); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	got, err := Read(path)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("round trip changed the document:\n got %+v\nwant %+v", got, want)
+	}
+	if got.Work.Area() != AreaReviews {
+		t.Errorf("Area = %q, want %q", got.Work.Area(), AreaReviews)
+	}
+}
+
+func TestAreaFollowsStatusOutsideReviews(t *testing.T) {
+	for status, area := range map[string]string{StatusInProgress: AreaInProgress, StatusArchived: AreaArchived} {
+		w := WorkSection{Status: status, StartMode: StartModeNew}
+		if w.Area() != area {
+			t.Errorf("Area for %s = %q, want %q", status, w.Area(), area)
+		}
+	}
+}
+
+func TestReviewValidationRules(t *testing.T) {
+	cases := map[string]func(*State){
+		"schema 5":          func(s *State) { s.Schema = 5 },
+		"slug":              func(s *State) { s.Work.Slug = "x" },
+		"convention":        func(s *State) { s.Work.BranchConvention = "freeform" },
+		"archived":          func(s *State) { s.Work.Status = StatusArchived; s.Work.ArchivedAt = s.Work.CreatedAt },
+		"no base commit":    func(s *State) { s.Work.BaseCommit = "" },
+		"short head commit": func(s *State) { s.Work.HeadCommit = "abc1234" },
+		"no link":           func(s *State) { delete(s.Links, ReviewLinkKey) },
+		"unpinned link":     func(s *State) { delete(s.LinkDetails, ReviewLinkKey) },
+		"head commit outside a review": func(s *State) {
+			s.Work.StartMode, s.Work.Slug, s.Work.BranchConvention = StartModeNew, "x", "freeform"
+		},
+	}
+	for name, mutate := range cases {
+		s := reviewState()
+		mutate(s)
+		if err := s.Validate(); err == nil {
+			t.Errorf("%s: Validate accepted the document", name)
+		}
 	}
 }

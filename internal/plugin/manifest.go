@@ -1,6 +1,7 @@
 // Package plugin parses and validates plugin.json for every component role,
 // including the Importer and Linker activation declarations (events, Starter
-// restrictions, manual availability and inputs).
+// restrictions, manual availability and inputs), what an Importer provides and
+// what a Reviewer asks for.
 package plugin
 
 import (
@@ -38,6 +39,13 @@ type Component struct {
 	Key         string         `json:"key,omitempty"`
 	Discover    *Discover      `json:"discover,omitempty"`
 	Describe    *Describe      `json:"describe,omitempty"`
+	// Provides is the public capability an Importer produces and Into the
+	// folder, relative to the Work, its files are placed in.
+	Provides string `json:"provides,omitempty"`
+	Into     string `json:"into,omitempty"`
+	// Requires and Optional are what a Reviewer needs before it opens.
+	Requires []Item `json:"requires,omitempty"`
+	Optional []Item `json:"optional,omitempty"`
 }
 
 // Subscription subscribes a component to a core event. Starters, when
@@ -121,9 +129,10 @@ const (
 	RoleImporter          = "importer"
 	RoleLinker            = "linker"
 	RoleBacklogProvider   = "backlog-provider"
+	RoleReviewer          = "reviewer"
 )
 
-var validRoles = []string{RoleStarter, RoleRepositoryLocator, RoleImporter, RoleLinker, RoleBacklogProvider}
+var validRoles = []string{RoleStarter, RoleRepositoryLocator, RoleImporter, RoleLinker, RoleBacklogProvider, RoleReviewer}
 
 // allComponentKeys is every key any role may carry. A component key outside this
 // set is invalid regardless of role (this is where invocation, type,
@@ -131,6 +140,7 @@ var validRoles = []string{RoleStarter, RoleRepositoryLocator, RoleImporter, Role
 var allComponentKeys = []string{
 	"name", "role", "entrypoint", "runtime", "pattern", "accepts",
 	"display_name", "description", "on", "manual", "inputs", "key", "discover", "describe",
+	"provides", "into", "requires", "optional",
 }
 
 var topLevelKeys = []string{"name", "version", "components", "conventions"}
@@ -150,29 +160,35 @@ var roleRules = map[string]roleRule{
 	RoleStarter: {
 		required:  []string{"name", "role", "entrypoint"},
 		allowed:   []string{"pattern", "runtime"},
-		forbidden: []string{"accepts", "display_name", "description", "on", "manual", "inputs", "key", "discover", "describe"},
+		forbidden: []string{"accepts", "display_name", "description", "on", "manual", "inputs", "key", "discover", "describe", "provides", "into", "requires", "optional"},
 	},
 	RoleRepositoryLocator: {
 		required:  []string{"name", "role", "entrypoint", "accepts"},
 		allowed:   []string{"runtime", "display_name", "description"},
-		forbidden: []string{"pattern", "on", "manual", "inputs", "key", "discover", "describe"},
+		forbidden: []string{"pattern", "on", "manual", "inputs", "key", "discover", "describe", "provides", "into", "requires", "optional"},
 	},
 	RoleImporter: {
-		required:  []string{"name", "role", "entrypoint"},
-		allowed:   []string{"on", "manual", "inputs", "runtime"},
-		forbidden: []string{"pattern", "accepts", "display_name", "description", "key", "discover", "describe"},
-		anyOf:     [][]string{{"on", "manual"}},
+		required: []string{"name", "role", "entrypoint"},
+		// What can run an Importer also depends on the manifest's Reviewers,
+		// so validateManifestItems checks it.
+		allowed:   []string{"on", "manual", "inputs", "runtime", "provides", "pattern", "into"},
+		forbidden: []string{"accepts", "display_name", "description", "key", "discover", "describe", "requires", "optional"},
 	},
 	RoleLinker: {
 		required:  []string{"name", "role", "key", "entrypoint"},
 		allowed:   []string{"discover", "describe", "manual", "runtime"},
-		forbidden: []string{"pattern", "accepts", "display_name", "description", "on", "inputs"},
+		forbidden: []string{"pattern", "accepts", "display_name", "description", "on", "inputs", "provides", "into", "requires", "optional"},
 		anyOf:     [][]string{{"discover", "describe", "manual"}},
 	},
 	RoleBacklogProvider: {
 		required:  []string{"name", "role", "entrypoint"},
 		allowed:   []string{"runtime", "display_name", "description"},
-		forbidden: []string{"pattern", "accepts", "on", "manual", "inputs", "key", "discover", "describe"},
+		forbidden: []string{"pattern", "accepts", "on", "manual", "inputs", "key", "discover", "describe", "provides", "into", "requires", "optional"},
+	},
+	RoleReviewer: {
+		required:  []string{"name", "role", "entrypoint", "display_name"},
+		allowed:   []string{"runtime", "description", "requires", "optional"},
+		forbidden: []string{"pattern", "accepts", "on", "manual", "inputs", "key", "discover", "describe", "provides", "into"},
 	},
 }
 
@@ -237,6 +253,10 @@ func Parse(data []byte) (*Manifest, error) {
 			return nil, fmt.Errorf("plugin.json: components[%d]: %w", i, err)
 		}
 		m.Components = append(m.Components, c)
+	}
+
+	if err := validateManifestItems(m.Components); err != nil {
+		return nil, fmt.Errorf("plugin.json: %w", err)
 	}
 
 	var rawConventions []map[string]json.RawMessage
@@ -327,6 +347,14 @@ func parseComponent(raw map[string]json.RawMessage, pluginName string) (Componen
 	}
 	if err := validateActivation(c, pluginName); err != nil {
 		return c, err
+	}
+	if role == RoleImporter {
+		if err := validateProvision(raw, c); err != nil {
+			return c, err
+		}
+	}
+	if role == RoleReviewer && strings.TrimSpace(c.DisplayName) == "" {
+		return c, fmt.Errorf("display_name must be a non-empty string")
 	}
 
 	return c, nil

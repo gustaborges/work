@@ -75,7 +75,7 @@ func TestCompleteScaffold(t *testing.T) {
 			t.Fatal(err)
 		}
 		plan.Close()
-		if len(manifest.Components) != 5 {
+		if len(manifest.Components) != 7 {
 			t.Fatal("missing role")
 		}
 	}

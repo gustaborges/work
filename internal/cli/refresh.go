@@ -129,8 +129,8 @@ func namingWork(w diag.Warning, targets []refreshTarget) diag.Warning {
 	return w
 }
 
-// activeTargets lists every active Work, most recently opened first. A Work
-// whose snapshot cannot be read is noted and left out.
+// activeTargets lists every active Work and review, most recently opened first.
+// A Work whose snapshot cannot be read is noted and left out.
 func activeTargets(errOut io.Writer, home workhome.Home, cfg *config.Config) ([]refreshTarget, error) {
 	workspace := strings.TrimSpace(cfg.Workspace)
 	if workspace == "" {
@@ -146,6 +146,14 @@ func activeTargets(errOut io.Writer, home workhome.Home, cfg *config.Config) ([]
 	if err != nil {
 		return nil, diag.Wrap(diag.BootstrapFailed, err, "cannot read the lookup index")
 	}
+	reviews, err := worklist.ListReviews(db)
+	if err != nil {
+		return nil, diag.Wrap(diag.BootstrapFailed, err, "cannot read the lookup index")
+	}
+	rows = append(rows, reviews...)
+	slices.SortStableFunc(rows, func(a, b worklist.WorkRow) int {
+		return cmp.Or(b.LastAccessedAt.Compare(a.LastAccessedAt), cmp.Compare(b.ID, a.ID))
+	})
 	var out []refreshTarget
 	for _, row := range rows {
 		c, err := workcontext.Read(row.DirPath)

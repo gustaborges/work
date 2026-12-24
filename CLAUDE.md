@@ -1,10 +1,10 @@
 <!-- SPECKIT START -->
 For technologies, project structure, commands and active feature guidance, read
-`specs/011-repository-backlog/plan.md`.
+`specs/013-pull-request-review/plan.md`.
 
-Active feature: **011 — Repository Backlogs**. Spec, plan, contracts and tasks are
-under specs/011-repository-backlog/. Stack remains Go 1.26 with no dependency
-upgrades; Work state stays at schema 4.
+Active feature: **013 — Pull Request Review**. Spec, plan, contracts and tasks are
+under specs/013-pull-request-review/. Stack remains Go 1.26 with no dependency
+upgrades; Work state moves to schema 6.
 
 <!-- SPECKIT END -->
 

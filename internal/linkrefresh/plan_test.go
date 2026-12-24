@@ -2,6 +2,7 @@ package linkrefresh
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,5 +110,21 @@ func TestPlanDue(t *testing.T) {
 		if got := len(plan.Checks) == 1; got != tc.want {
 			t.Errorf("%s: planned = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// A review keeps its pinned link and is never searched for new ones.
+func TestPlanNeverDiscoversInAReview(t *testing.T) {
+	h := newHarness(t, "linker")
+	review := func(s *work.State) {
+		s.Work.StartMode, s.Work.Slug, s.Work.BranchConvention = work.StartModeReview, "", ""
+		s.Work.BaseCommit, s.Work.HeadCommit = strings.Repeat("a", 40), strings.Repeat("b", 40)
+	}
+	if plan := h.plan(h.work("unlinked", func(s *work.State) { review(s); s.SetLink(work.ReviewLinkKey, "https://elsewhere.test/1", true) })); len(plan.Checks) != 0 {
+		t.Errorf("planned %+v", plan.Checks)
+	}
+	plan := h.plan(h.work("linked", func(s *work.State) { review(s); s.SetLink(prKey, link, true) }))
+	if len(plan.batches) != 1 || plan.batches[0].items[0].query.MayReplace {
+		t.Errorf("batches = %+v", plan.batches)
 	}
 }

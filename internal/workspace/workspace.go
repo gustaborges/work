@@ -14,13 +14,15 @@ import (
 	"context"
 	"github.com/gustaborges/work/internal/adminstate"
 	"github.com/gustaborges/work/internal/diag"
+	"github.com/gustaborges/work/internal/work"
 	"github.com/gustaborges/work/internal/workhome"
 )
 
 // Subdirectories created under a workspace root.
 const (
-	InProgressDir = "in-progress"
-	ArchivedDir   = "archived"
+	InProgressDir = work.AreaInProgress
+	ReviewsDir    = work.AreaReviews
+	ArchivedDir   = work.AreaArchived
 )
 
 // SuggestDefault returns the suggested workspace root for a first run: ~/work
@@ -105,7 +107,7 @@ func Overlaps(a, b string) (bool, error) {
 }
 
 // Persist writes absRoot to config.workspace and creates the root's
-// in-progress/ and archived/ subdirectories. absRoot must already be validated.
+// in-progress/, reviews/ and archived/ subdirectories. absRoot must already be validated.
 func Persist(h workhome.Home, absRoot string) error {
 	err := adminstate.WithWrite(context.Background(), h, "work start", func(s *adminstate.Session) error {
 		root, err := Validate(absRoot, s.Config.RepositoryRoots)
@@ -122,9 +124,9 @@ func Persist(h workhome.Home, absRoot string) error {
 	return EnsureLayout(absRoot)
 }
 
-// EnsureLayout creates the in-progress/ and archived/ subdirectories of root.
+// EnsureLayout creates the area subdirectories of root.
 func EnsureLayout(root string) error {
-	for _, sub := range []string{InProgressDir, ArchivedDir} {
+	for _, sub := range work.Areas {
 		if err := os.MkdirAll(filepath.Join(root, sub), 0o755); err != nil {
 			return diag.Wrapf(diag.MaterializationFailed, err, "cannot create %s under the workspace root", sub)
 		}

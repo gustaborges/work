@@ -23,6 +23,12 @@ type statusView struct {
 	Branch   string            `json:"branch"`
 	Location string            `json:"location"`
 	Links    map[string]string `json:"links"`
+	// StartMode and the points below are machine output only. The commits are
+	// absent when not recorded.
+	StartMode  string `json:"start_mode"`
+	BaseBranch string `json:"base_branch"`
+	BaseCommit string `json:"base_commit,omitempty"`
+	HeadCommit string `json:"head_commit,omitempty"`
 	// LinkDetails is absent when nothing was ever checked.
 	LinkDetails map[string]work.LinkDetails `json:"link_details,omitempty"`
 }
@@ -87,7 +93,8 @@ func serializeStatus(c workcontext.Context, machine bool) ([]byte, error) {
 	if links == nil {
 		links = map[string]string{}
 	}
-	v := statusView{ID: c.State.Work.ID, Status: c.State.Work.Status, Branch: c.State.Work.Branch, Location: location, Links: links, LinkDetails: c.State.LinkDetails}
+	v := statusView{ID: c.State.Work.ID, Status: c.State.Work.Status, Branch: c.State.Work.Branch, Location: location, Links: links, LinkDetails: c.State.LinkDetails,
+		StartMode: c.State.Work.StartMode, BaseBranch: c.State.Work.BaseBranch, BaseCommit: c.State.Work.BaseCommit, HeadCommit: c.State.Work.HeadCommit}
 	if machine {
 		b, err := json.Marshal(v)
 		return append(b, '\n'), err

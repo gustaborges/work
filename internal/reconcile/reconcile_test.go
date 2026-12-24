@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -424,5 +425,51 @@ func TestSelectedSnapshotRow(t *testing.T) {
 		if string(before) != string(after) {
 			t.Fatal("row conversion wrote snapshot")
 		}
+	}
+}
+
+// writeReview materializes a review directory with a valid snapshot.
+func writeReview(t *testing.T, ws, dirName, id string) string {
+	t.Helper()
+	dir := filepath.Join(ws, work.AreaReviews, dirName)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := &work.State{
+		Schema: work.Schema,
+		Work: work.WorkSection{
+			ID: id, Status: work.StatusInProgress, StartMode: work.StartModeReview,
+			Starter: "s", Branch: "feat_x", BaseBranch: "main",
+			BaseCommit: strings.Repeat("a", 40), HeadCommit: strings.Repeat("b", 40),
+			CreatedAt: "2026-01-01T00:00:00Z", LastAccessedAt: "2026-01-02T00:00:00Z",
+		},
+	}
+	s.SetLink(work.ReviewLinkKey, "https://example.com/pull/1", true)
+	snap := filepath.Join(dir, "work-state.json")
+	if err := work.Write(snap, s); err != nil {
+		t.Fatalf("write snapshot: %v", err)
+	}
+	return dir
+}
+
+func TestRebuildIndexesReviews(t *testing.T) {
+	ws := t.TempDir()
+	dir := writeReview(t, ws, "my_repo_pr-1", "01JB0000000000000000000001")
+	dbPath := filepath.Join(t.TempDir(), "work.db")
+	rep, err := Rebuild(ws, dbPath)
+	if err != nil || rep.Indexed != 1 {
+		t.Fatalf("Rebuild = %+v, %v", rep, err)
+	}
+	db, err := projection.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	row, ok, err := db.Get("01JB0000000000000000000001")
+	if err != nil || !ok {
+		t.Fatalf("Get = %v %v", ok, err)
+	}
+	if row.RepoName != "my_repo" || row.StartMode != work.StartModeReview || row.DirPath != dir || row.WorktreePath != filepath.Join(dir, "worktree") {
+		t.Errorf("row = %+v", row)
 	}
 }

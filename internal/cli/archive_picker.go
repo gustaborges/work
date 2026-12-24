@@ -58,7 +58,7 @@ func chooseArchive(ctx context.Context, pio present.IO, home workhome.Home, cfg 
 	links := &listLinks{}
 	if len(targets) == 0 {
 		worklist.AttachLinks(candidates, cfg.ListedLinks())
-		links = startListLinks(ctx, pio.UI, home, cfg, candidates)
+		links = startListLinks(ctx, pio.UI, home, cfg, cfg.ListedLinks(), candidates)
 		defer links.stop()
 	}
 

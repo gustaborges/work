@@ -15,7 +15,7 @@ env WORK_FIXTURE_LOG=$WORK/launches.log
 env WORK_FIXTURE_MODE=linker-none,linker2-none,importer-empty,importer2-empty
 work start demo-ctx-1 --workspace $WS --base main --slug plain --prefix {slug} --yes
 stdout 'work: created [0-9A-HJKMNP-TV-Z]{26}'
-grep '"schema": 4' $WS/in-progress/demo-ctx-1_plain/work-state.json
+grep '"schema": 6' $WS/in-progress/demo-ctx-1_plain/work-state.json
 grep '"meta": \{\}' $WS/in-progress/demo-ctx-1_plain/work-state.json
 grep '"links": \{\}' $WS/in-progress/demo-ctx-1_plain/work-state.json
 provenancecount 0
@@ -120,7 +120,7 @@ stderr -count=1 'warning:'
 stderr 'warning: extension-failed: context-suite@suite/linker \(discover\) for Work [0-9A-HJKMNP-TV-Z]{26}:'
 stderr 'context-suite@suite/linker2: linked scm.pull_request'
 exists $WS/in-progress/demo-ctx-1_fexit/worktree
-grep '"schema": 4' $WS/in-progress/demo-ctx-1_fexit/work-state.json
+grep '"schema": 6' $WS/in-progress/demo-ctx-1_fexit/work-state.json
 grep 'from-linker2' $WS/in-progress/demo-ctx-1_fexit/work-state.json
 ! grep 'from-linker"' $WS/in-progress/demo-ctx-1_fexit/work-state.json
 

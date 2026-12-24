@@ -15,7 +15,6 @@ import (
 
 	"github.com/gustaborges/work/internal/adminstate"
 	"github.com/gustaborges/work/internal/basebranch"
-	"github.com/gustaborges/work/internal/bootstrap"
 	"github.com/gustaborges/work/internal/branchname"
 	"github.com/gustaborges/work/internal/config"
 	"github.com/gustaborges/work/internal/convention"
@@ -29,7 +28,6 @@ import (
 	"github.com/gustaborges/work/internal/present"
 	"github.com/gustaborges/work/internal/projection"
 	"github.com/gustaborges/work/internal/registry"
-	"github.com/gustaborges/work/internal/repoconfig"
 	"github.com/gustaborges/work/internal/repoconv"
 	"github.com/gustaborges/work/internal/repoidentity"
 	"github.com/gustaborges/work/internal/reporesolve"
@@ -120,27 +118,14 @@ func runStart(cmd *cobra.Command, source string, f startFlags) error {
 		}
 	}
 
-	// Preconditions: seed present, git usable.
-	if err := mutationPreflight(cmd, home); err != nil {
-		return err
-	}
-	ctx := cmd.Context()
-	if err := bootstrap.EnsureSeedContext(ctx, home); err != nil {
-		return err
-	}
-	// EnsureSeed may have just appended the seed Locator to the policy (first
-	// run only, bootstrap.LocatorPolicyEntry); reload so locatorDeps below
-	// reflects it instead of the pre-bootstrap snapshot.
-	snapshot, err := adminstate.Read(ctx, home)
+	snapshot, err := prepareEnvironment(cmd, home)
 	if err != nil {
 		return err
 	}
+	ctx := cmd.Context()
 	cfg = snapshot.Config
 	reg := snapshot.Registry
 	convStore := snapshot.Memory
-	if err := gitx.Preflight(); err != nil {
-		return diag.Wrap(diag.BootstrapFailed, err, "git is required but not usable")
-	}
 	catalog := convention.Load(reg)
 
 	// First-run setup (interactive only, before any other step): ensure a
@@ -152,7 +137,7 @@ func runStart(cmd *cobra.Command, source string, f startFlags) error {
 	// `work start <name>` also resolves through the just-configured root
 	// (contracts/cli-work-start.md §First-run setup, research R21).
 	if interactive {
-		if err := runFirstRunSetup(ctx, pio, home, cfg, f); err != nil {
+		if err := runFirstRunSetup(ctx, pio, home, cfg, "work start", f.workspaceSet); err != nil {
 			return err
 		}
 	}
@@ -288,7 +273,9 @@ func runStart(cmd *cobra.Command, source string, f startFlags) error {
 			return present.Fatal(err)
 		}
 		starterBaseBranch = res.Reference.BaseBranch
-		starterStartModes = res.Reference.StartModes
+		// Review is offered only by `work review`; a list left empty counts as
+		// absent.
+		starterStartModes = slices.DeleteFunc(slices.Clone(res.Reference.StartModes), func(m string) bool { return m == work.StartModeReview })
 		starterResponse = res.Reference
 		if res.Path != "" {
 			repoPath, repoName = res.Path, res.Name
@@ -913,102 +900,6 @@ func runAutomaticExtensions(ctx context.Context, home workhome.Home, reg *regist
 			fmt.Fprintf(ui, "  debug: %s\n", d)
 		}
 	}
-}
-
-// runFirstRunSetup asks for the workspace root and/or a repository search
-// root when either is still unconfigured (contracts/cli-work-start.md
-// §First-run setup, research R21). It mutates cfg in place and persists both
-// values in one latest-state transaction before returning; a cancelled prompt
-// (Ctrl-C/Esc) returns diag.Cancelled with cfg unchanged on disk. A no-op
-// when both are already configured, or when a --workspace flag covers the
-// only missing piece.
-func runFirstRunSetup(ctx context.Context, pio present.IO, home workhome.Home, cfg *config.Config, f startFlags) error {
-	wantWorkspace, wantRoot := repoconfig.NeedsSetup(cfg)
-	wantWorkspace = wantWorkspace && !f.workspaceSet
-	if !wantWorkspace && !wantRoot {
-		return nil
-	}
-
-	var setupWorkspace, setupRoot string
-	var steps []present.Step
-
-	if wantWorkspace {
-		suggested, serr := workspace.SuggestDefault()
-		if serr != nil {
-			return diag.Wrap(diag.Usage, serr, "cannot suggest a workspace root")
-		}
-		steps = append(steps, present.InputStep("setup-workspace", func(present.Answers) (present.InputSpec, error) {
-			return present.InputSpec{
-				Title: "Workspace root",
-				Description: "where Work stores and organises worktrees — in-progress and " +
-					"archived Works live here, kept separate from your source clones",
-				Initial: suggested,
-				Validate: func(_ context.Context, raw string) error {
-					a, verr := workspace.Validate(raw, cfg.RepositoryRoots)
-					if verr != nil {
-						return verr // shown in-frame; re-promptable
-					}
-					// Lay out in-progress/archived now (not deferred to the
-					// final persist below) so a search root typed at the next
-					// prompt can be checked for overlap against a real
-					// directory (quickstart S13: rejecting $WS/in-progress).
-					if err := workspace.EnsureLayout(a); err != nil {
-						return present.Fatal(err)
-					}
-					setupWorkspace = a
-					return nil
-				},
-				Receipt: func(string) string { return setupWorkspace },
-			}, nil
-		}))
-	}
-
-	if wantRoot {
-		steps = append(steps, present.InputStep("setup-root", func(present.Answers) (present.InputSpec, error) {
-			return present.InputSpec{
-				Title: "Repository search root",
-				Description: "a directory that holds your Git clones, so `work start <name>` can find " +
-					"them without a full path — add more later with `work repository root add`",
-				Validate: func(_ context.Context, raw string) error {
-					probe := *cfg
-					if setupWorkspace != "" {
-						probe.Workspace = setupWorkspace
-					}
-					a, verr := repoconfig.ValidateRoot(&probe, raw)
-					if verr != nil {
-						return verr // shown in-frame; re-promptable (overlap included)
-					}
-					setupRoot = a
-					return nil
-				},
-				Receipt: func(string) string { return setupRoot },
-			}, nil
-		}))
-	}
-
-	if _, err := present.Wizard(ctx, pio, present.WizardSpec{Title: "Set up Work", Steps: steps}); err != nil {
-		return err // Ctrl-C/Esc -> diag.Cancelled (exit 20); nothing persisted
-	}
-
-	return adminstate.WithWrite(ctx, home, "work start", func(s *adminstate.Session) error {
-		if setupWorkspace != "" {
-			if s.Config.Workspace != cfg.Workspace {
-				return diag.New(diag.AdministrationConflict, "workspace changed during setup; retry")
-			}
-			value, err := workspace.Validate(setupWorkspace, s.Config.RepositoryRoots)
-			if err != nil {
-				return err
-			}
-			s.Config.Workspace = value
-		}
-		if setupRoot != "" {
-			if err := repoconfig.AddRoots(s.Config, []string{setupRoot}); err != nil {
-				return err
-			}
-		}
-		*cfg = *s.Config
-		return nil
-	})
 }
 
 // requireNonInteractiveFlags enforces that a non-interactive run carries every

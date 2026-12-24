@@ -96,8 +96,9 @@ func TestManualImportJourney(t *testing.T) {
 				t.Fatal(code, c.screen())
 			}
 			after, _ := os.ReadFile(filepath.Join(dir, "work-state.json"))
-			if string(before) != string(after) {
-				t.Fatal("snapshot changed")
+			// Only a successful import writes: it records its files.
+			if (want == 0) == (string(before) == string(after)) {
+				t.Fatal("unexpected snapshot", string(after))
 			}
 			if want == 0 {
 				if !strings.Contains(c.screen(), "work: imported ") || !strings.Contains(c.screen(), "manual-suite@suite/importer 4") {

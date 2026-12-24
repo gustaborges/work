@@ -246,9 +246,15 @@ func (d *DB) List() ([]Work, error) {
 }
 
 // ListActive returns the in-progress rows only, most-recently-accessed first.
-// It is the source for the resume and archive pickers.
+// Reviews are not among them. It is the source for the resume and archive
+// pickers.
 func (d *DB) ListActive() ([]Work, error) {
-	return d.query("SELECT "+selectColumns+" FROM works WHERE status = 'in-progress'"+recencyOrder, "list-active")
+	return d.query("SELECT "+selectColumns+" FROM works WHERE status = 'in-progress' AND start_mode <> 'review'"+recencyOrder, "list-active")
+}
+
+// ListReviews returns the review rows only, most-recently-accessed first.
+func (d *DB) ListReviews() ([]Work, error) {
+	return d.query("SELECT "+selectColumns+" FROM works WHERE start_mode = 'review'"+recencyOrder, "list-reviews")
 }
 
 func (d *DB) query(q, label string) ([]Work, error) {

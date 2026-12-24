@@ -102,8 +102,9 @@ func TestManualImportProtocolAndResults(t *testing.T) {
 				t.Fatal(ui.String())
 			}
 			after, _ := os.ReadFile(path)
-			if !bytes.Equal(before, after) {
-				t.Fatal("snapshot changed")
+			// Only a run that adds files writes: it records them.
+			if records := want == 0 && count != "0"; records == bytes.Equal(before, after) {
+				t.Fatal("unexpected snapshot", string(after))
 			}
 			if mode == "launch" {
 				return

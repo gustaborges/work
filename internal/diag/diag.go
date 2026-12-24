@@ -102,6 +102,14 @@ var (
 	BacklogUnavailable    = Category{Token: "backlog-unavailable", Code: 69}
 	BacklogConfigInvalid  = Category{Token: "backlog-config-invalid", Code: 70}
 	BacklogCursorInvalid  = Category{Token: "backlog-cursor-invalid", Code: 71}
+
+	// Review categories.
+	ReviewUnsupported    = Category{Token: "review-unsupported", Code: 72}
+	ReviewFetchFailed    = Category{Token: "review-fetch-failed", Code: 73}
+	ReviewerAmbiguous    = Category{Token: "reviewer-ambiguous", Code: 74}
+	ReviewContextMissing = Category{Token: "review-context-missing", Code: 75}
+	ReviewBusy           = Category{Token: "review-busy", Code: 76}
+	ReviewerFailed       = Category{Token: "reviewer-failed", Code: 77}
 )
 
 // All lists every category including OK, ordered by exit code. Tests assert the
@@ -120,6 +128,7 @@ var All = []Category{
 	SkillTargetConflict, SkillInstallBusy, SkillRecoveryRequired, SkillCleanupPending, SkillIOFailed,
 	RefreshFailed,
 	BacklogProviderFailed, BacklogUnavailable, BacklogConfigInvalid, BacklogCursorInvalid,
+	ReviewUnsupported, ReviewFetchFailed, ReviewerAmbiguous, ReviewContextMissing, ReviewBusy, ReviewerFailed,
 }
 
 // IsManualOperation reports whether c is one of the categories a manual link or

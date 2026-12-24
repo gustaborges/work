@@ -77,6 +77,9 @@ Work reduces that friction with a single extensible entry point. A plugin can re
 | **Repository Locator** | A component that attempts to resolve a Repository Reference into one or more local Git repositories, without interpreting the Work origin or defining its lifecycle. |
 | **Repository Resolution Policy** | A global ordered sequence of Repository Locators chosen by the user for the current machine. |
 | **Repository Search Root** | A configured directory where discovery strategies may look for clones; it is distinct from the Work materialization root. |
+| **Review area** | A disposable Work for reviewing one pull request, kept apart from active and archived Works. |
+| **Reviewer** | An interactive component that takes over the terminal to review an area and declares the context it needs. |
+| **Capability** | A public name for a kind of imported content, with its file names and format; Importers provide it and Reviewers ask for it. |
 | **Branch convention** | A declarative contribution in `conventions[]`, with names and prefixes; it is not an executable component. |
 | **Event** | A lifecycle point defined and published by Work, which Importers and Linker discoveries may subscribe to. |
 | **`work` state** | Domain state governed and versioned by the core, selectively exposed as `work:<key>`. |
@@ -123,6 +126,10 @@ Inside a Work, the user runs `work status` to inspect identity, state, branch, l
 
 The user registers a marketplace, browses its catalog, and selects one plugin to install as an independent managed copy. Installed plugins and marketplaces are separate management areas. Refreshing an offer does not update installations. Removing a user-managed marketplace removes its plugins after exact impact review. All plugin and marketplace operations have equivalent TUI and direct-command effects and authorization. The plugin manager retains feedback within its session and emits one acknowledgment on normal exit. Equivalent direct commands remain available independently. The convention picker lists convention names, owning plugins, and current state without pattern previews. Details expose the full convention reference, plugin, marketplace, installed source, and literal branch patterns. The current convention can be inspected but not saved again. Back/Esc preserves picker focus and scroll; only Use convention saves. Saving exits with one simple success acknowledgement; leaving without saving emits none. Disabled providers contribute no selectable conventions, while unavailable remembered choices remain visible as a warning.
 
+### 7.8 Review a colleague's pull request
+
+The user runs `work review <link>`. Work prepares a disposable area with the pull request's code, imports what the installed reviewer declares, and opens the reviewer in the same terminal. When it closes, the terminal is in the area. `work review resume` returns to an area or starts its review over, and `work review remove` deletes one. `work review prune` deletes the areas of merged pull requests.
+
 ***
 
 ## 8. Functional requirements
@@ -131,7 +138,7 @@ The user registers a marketplace, browses its catalog, and selects one plugin to
 
 * **FR-1.** Work must statically select, among enabled Starters, the one whose `pattern` recognizes the argument; multiple matches must be presented to the user, without memorizing the choice.
 * **FR-2.** The chosen Starter must receive the argument and return a Repository Reference, along with any other start data it can resolve. The reference may contain the path to a local repository directly or enough identifiers for a later resolution attempt. Before any Work materialization, Work must resolve the reference to exactly one valid and accessible local Git repository.
-* **FR-3.** When the Starter response contains `start_modes`, Work must offer exactly the returned modes. The absence of this field means new Work creation. In contribution mode, Work checks out the resolved branch and does not run the slug, convention, and prefix steps; in fork mode, the flow follows the new Work path.
+* **FR-3.** When the Starter response contains `start_modes`, Work must offer exactly the returned modes. The absence of this field means new Work creation. In contribution mode, Work checks out the resolved branch and does not run the slug, convention, and prefix steps; in fork mode, the flow follows the new Work path. Review is never offered here; it belongs to `work review` (FR-106).
 * **FR-4.** Outside contribution mode, Work must prompt for a slug.
 * **FR-5.** Outside contribution mode, Work must present the resolved branch convention prefixes for selection.
 * **FR-6.** If the Starter does not provide a base branch, Work must allow selecting a remote or local branch.
@@ -146,9 +153,9 @@ The user registers a marketplace, browses its catalog, and selects one plugin to
 
 ### Work extensions
 
-* **FR-26.** Before executing an Importer operation or Linker discovery, Work must statically evaluate enablement, activation mode, event subscription, Starter filter, and required inputs; an ineligible component must not be executed.
+* **FR-26.** Before executing an Importer operation or Linker discovery, Work must statically evaluate enablement, activation mode, event subscription, Starter filter, and required inputs; an ineligible component must not be executed. During a review, what may run is decided by FR-112 instead.
 * **FR-27.** Work must resolve inputs in the `work`, `meta`, and `link` namespaces and project to the subprocess only the inputs declared by the component; missing optional inputs must be omitted.
-* **FR-28.** For each Importer execution, Work must provide a unique temporary directory, validate all collisions before changing the Work, and never silently overwrite files.
+* **FR-28.** For each Importer execution, Work must provide a unique temporary directory, validate all collisions before changing the Work, and never overwrite a file, with one exception reported to the user: an Importer replacing a file it wrote itself and that has not changed since. See ADR-0041.
 * **FR-29.** An automatic Linker or Importer failure after Work creation must complete `work start` with a warning and diagnostic, without rolling back the Work. A successful discovery with no value is not an error.
 * **FR-30.** Inside a Work, `work import` must allow selecting only Importers that declare `manual` and are eligible, show the others as unavailable with their unmet requirements, and run each selected `import` operation after review; one failure must not discard or prevent the other selections where it is safe to continue. An explicit Importer must skip selection without skipping eligibility validation. See ADR-0037.
 * **FR-31.** Inside a Work, `work link` must offer Linkers that declare `manual`, prompt for a non-empty value, and persist that value under the Linker key; an explicit Linker and value must allow the same operation without the TUI.
@@ -268,7 +275,7 @@ ADR-0022 through ADR-0030 record catalog, snapshot, identity, commands, removal,
 
 In an interactive terminal, `work` with no arguments shows a static entry: the `WORK` wordmark in terminal art, colored with a gradient between the primary and secondary accents when supported, followed by the tagline and the `work --help` hint. Help groups only the commands that are actually available by usage context and keeps all public journeys discoverable. The empty command does not open a selector. In non-interactive mode, it preserves the existing usage failure; `work --help` works in both modes.
 
-The everyday commands are `work start [source]`, `work resume [work]`, `work archive [work...]`, `work status [work]`, `work import [importer]`, and `work link [linker] [value]`. Missing targets use the TUI when the operation requires a choice; an explicit target skips that selection. In non-interactive stdin, a missing required value fails with actionable usage instead of trying to open the TUI.
+The everyday commands are `work start [source]`, `work resume [work]`, `work archive [work...]`, `work status [work]`, `work import [importer]`, `work link [linker] [value]`, and `work review <link>`, with `work review resume`, `work review remove`, and `work review prune`. Missing targets use the TUI when the operation requires a choice; an explicit target skips that selection. In non-interactive stdin, a missing required value fails with actionable usage instead of trying to open the TUI.
 
 In the `work start` flow, Work resolves and presents the needed choices, creates the Work, materializes its canonical state from the Starter response, and executes post-creation extensions. While Linkers and Importers run, Work shows which extension is currently running; automatic failures are reported as warnings with diagnostics, because Work is already available.
 
@@ -351,3 +358,19 @@ Related decision: ADR-0039.
 - **FR-105**: Tracker integrations, GitHub Issues included, are distributed as marketplace plugins; the core and its included offer contain none.
 
 Related decision: ADR-0040.
+
+## Pull request reviews
+
+- **FR-106**: `work review <link>` prepares a review area for a pull request and opens the reviewer, asking for no mode, convention, slug or base branch. Arguments after `--` reach it unchanged.
+- **FR-107**: A review area is a Work kept apart from active and archived ones, with the pull request's head checked out without a local branch, and at most one per pull request. `work status`, `work import` and `work refresh` work in it; `work resume` and `work archive` leave it out.
+- **FR-108**: Running it again rebuilds the area from scratch after confirmation, keeping only its identity. Nothing is deleted before the new code was obtained.
+- **FR-109**: `work review resume` lists reviews with repository, title, pull request number and status, author, branch and last access; it goes to one or starts its review over. `work review remove` deletes one after confirmation. A review is never archived.
+- **FR-110**: A Starter may offer review and describe the target repository, the head, the target branch and the link. Work does not interpret the forge's URL. A missing field or a Starter without review fails before anything is created.
+- **FR-111**: A plugin may provide a Reviewer, which declares required and optional context as capabilities or as Importers of its own package, never components of another plugin.
+- **FR-112**: During a review only what the Reviewer declares runs. Any installed Importer that provides a capability may serve it, trying another when one fails, and a missing link may be discovered by one Linker. A required item that cannot be produced keeps the Reviewer closed and the area in place; an optional one warns.
+- **FR-113**: Imported files go to the folder named by the Reviewer, else by the Importer, else to the Importer's own paths, under the collision rules of FR-28.
+- **FR-114**: The Reviewer receives the terminal in the area's folder and learns about it from `work status --json`. With several installed the user chooses each time, before anything is created. Other Work commands stay available while it is open.
+- **FR-115**: Only one rebuild, review session or removal acts on an area at a time; another is refused.
+- **FR-116**: `work review prune` checks the reviewed pull requests and deletes the areas of merged ones, modified files included, and says which; areas in use are left. No area is deleted without a command that asks for it.
+
+Related decisions: ADR-0042 and ADR-0043.

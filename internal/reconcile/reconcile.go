@@ -29,12 +29,9 @@ type Report struct {
 	SnapshotsWritten int
 }
 
-// areas lists the lifecycle directories scanned for canonical snapshots.
-var areas = []string{work.StatusInProgress, work.StatusArchived}
-
 // Rebuild recreates the works table from empty and indexes one row per
 // readable, schema-valid snapshot found directly under
-// <workspaceRoot>/in-progress/*/ and <workspaceRoot>/archived/*/. An unreadable
+// <workspaceRoot>/<area>/*/ for each of work.Areas. An unreadable
 // snapshot is skipped and collected, never fatal. It opens and closes its own
 // connection to dbPath, creating the file if absent. The provenance table is
 // emptied too and is not restored: provenance is operational index data, not
@@ -91,11 +88,11 @@ func Reconcile(db *projection.DB, workspaceRoot string) (Report, error) {
 	return rep, nil
 }
 
-// scan walks the two Work areas non-recursively and returns one projection row
+// scan walks the Work areas non-recursively and returns one projection row
 // per readable, valid snapshot plus a skip entry for each snapshot that could
 // not be read, parsed, or validated.
 func scan(workspaceRoot string) (rows []projection.Work, skipped []SkippedSnapshot) {
-	for _, a := range areas {
+	for _, a := range work.Areas {
 		areaDir := filepath.Join(workspaceRoot, a)
 		entries, err := os.ReadDir(areaDir)
 		if err != nil {
@@ -137,7 +134,7 @@ func SnapshotRow(snap *work.State, dirPath string) projection.Work {
 		ID: w.ID, Slug: w.Slug, Status: w.Status, StartMode: w.StartMode,
 		Starter: w.Starter, Branch: w.Branch, BaseBranch: w.BaseBranch,
 		BranchConvention: w.BranchConvention,
-		RepoName:         deriveRepoName(filepath.Base(dirPath), w.Branch, filepath.Base(filepath.Dir(dirPath)) == work.StatusArchived),
+		RepoName:         repoName(w, dirPath),
 		DirPath:          dirPath, SnapshotPath: filepath.Join(dirPath, "work-state.json"),
 		CreatedAt: w.CreatedAt, LastAccessedAt: w.LastAccessedAt, ArchivedAt: w.ArchivedAt,
 	}
@@ -145,6 +142,20 @@ func SnapshotRow(snap *work.State, dirPath string) projection.Work {
 		row.WorktreePath = filepath.Join(dirPath, "worktree")
 	}
 	return row
+}
+
+// repoName recovers the source repository name from a Work directory. A
+// review folder is "<repo>_<name>" where name never holds '_', so its branch
+// plays no part.
+func repoName(w work.WorkSection, dirPath string) string {
+	base := filepath.Base(dirPath)
+	if w.Area() == work.AreaReviews {
+		if i := strings.LastIndexByte(base, '_'); i >= 0 {
+			return base[:i]
+		}
+		return base
+	}
+	return deriveRepoName(base, w.Branch, filepath.Base(filepath.Dir(dirPath)) == work.AreaArchived)
 }
 
 // reasonFor turns a read error into a short skip reason.

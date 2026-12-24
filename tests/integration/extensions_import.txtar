@@ -58,7 +58,7 @@ work start demo-ctx-1 --base main --slug mixed --prefix {slug} --yes
 stderr 'warning: extension-output-refused: context-suite@suite/importer \(import\)'
 stderr 'work-state.json'
 ! exists $WS/in-progress/demo-ctx-1_mixed/notes
-grep '"schema": 4' $WS/in-progress/demo-ctx-1_mixed/work-state.json
+grep '"schema": 6' $WS/in-progress/demo-ctx-1_mixed/work-state.json
 
 # Output aimed at the worktree or the snapshot is refused without a trace.
 env WORK_FIXTURE_MODE=linker-value,importer-into-worktree,importer2-empty
@@ -70,7 +70,7 @@ stderr 'warning: extension-output-refused: context-suite@suite/importer \(import
 env WORK_FIXTURE_MODE=linker-value,importer-over-state,importer2-empty
 work start demo-ctx-1 --base main --slug overstate --prefix {slug} --yes
 stderr 'warning: extension-output-refused: context-suite@suite/importer \(import\)'
-grep '"schema": 4' $WS/in-progress/demo-ctx-1_overstate/work-state.json
+grep '"schema": 6' $WS/in-progress/demo-ctx-1_overstate/work-state.json
 ! grep '^\{\}$' $WS/in-progress/demo-ctx-1_overstate/work-state.json
 
 # Symlinks in the output are refused (Unix; creating one may need privileges elsewhere).

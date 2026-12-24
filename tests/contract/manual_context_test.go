@@ -54,10 +54,10 @@ func TestStatusOutputContract(t *testing.T) {
 				if err := json.Unmarshal(out.Bytes(), &v); err != nil {
 					t.Fatal(err)
 				}
-				if len(v) != 5 {
+				if len(v) != 7 {
 					t.Fatalf("%s", out.Bytes())
 				}
-				for _, key := range []string{"id", "status", "branch", "location", "links"} {
+				for _, key := range []string{"id", "status", "branch", "location", "links", "start_mode", "base_branch"} {
 					if v[key] == nil {
 						t.Fatal(key)
 					}

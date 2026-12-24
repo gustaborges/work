@@ -79,6 +79,10 @@ func ComponentEntry(p pluginid.Provider, c plugin.Component) registry.Component 
 		Inputs:      c.Inputs,
 		Key:         c.Key,
 		Describe:    c.Describe,
+		Provides:    c.Provides,
+		Into:        c.Into,
+		Requires:    c.Requires,
+		Optional:    c.Optional,
 	}
 	if d := c.Discover; d != nil {
 		disc := *d

@@ -47,13 +47,17 @@ The workspace directory is chosen by the user on the first use that requires it 
   archived/<yyyymmdd>-<repo-name>_<branch-name>/
     work-state.json
     # the worktree was destroyed; Importer artifacts, if any, are preserved
+  reviews/<repo-name>_<review-name>/
+    worktree/          # detached HEAD on the pull request's head
+    work-state.json
+    # disposable: rebuilt or deleted, never archived (§15)
 ```
 
-`work-state.json` is the canonical, self-contained snapshot of each Work. It contains the semantic sections `work`, `meta`, and `links` in a single physical file:
+`work-state.json` is the canonical, self-contained snapshot of each Work. It contains the semantic sections `work`, `meta`, and `links` in a single physical file, plus the core's record of imported files (`imports`, ADR-0041):
 
 ```jsonc
 {
-  "schema": 4,
+  "schema": 6,
   "work": {
     "slug": "my-work",
     "status": "in-progress",
@@ -78,9 +82,18 @@ The workspace directory is chosen by the user on the first use that requires it 
       "status": { "text": "open", "tone": "success" },
       "checked_at": "2026-08-29T00:05:00Z"
     }
+  },
+  "imports": {
+    "review/comments.md": {
+      "importer": "github@acme/pr-comments",
+      "registration_id": "0123456789abcdef0123456789abcdef",
+      "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+    }
   }
 }
 ```
+
+Schema 6 adds `start_mode: "review"` and, for reviews, `head_commit`. The area a Work lives in is derived from its start mode and status.
 
 `work` contains only state governed and versioned by the core; plugins do not create or write its properties. `meta` contains extensible data published by components, and `links` contains first-class external relations. `branch_convention` is omitted in contribution mode. The resolved repository path from the Starter and the current checkout do not use an ambiguous persisted name; when a component needs to access the checkout, the core may expose the unambiguous `work:worktree_path` key as input.
 
@@ -166,9 +179,12 @@ The package remains the atomic unit for installation, update, enablement, and re
 | Role | Required | Allowed | Invalid |
 | --- | --- | --- | --- |
 | `starter` | `name`, `role`, `entrypoint` | `pattern`, `runtime` | `on`, `manual`, `inputs`, `key`, `discover` |
-| `importer` | `name`, `role`, `entrypoint`, at least one of `on` or `manual` | `on`, `manual`, `inputs`, `runtime` | `pattern`, `key`, `discover` |
+| `importer` | `name`, `role`, `entrypoint`, something that can run it: `on`, `manual`, `provides` or a reviewer of the package naming it | `on`, `manual`, `inputs`, `runtime`, `provides`, `pattern`, `into` | `key`, `discover`, `requires`, `optional` |
+| `reviewer` | `name`, `role`, `entrypoint`, `display_name` | `runtime`, `description`, `requires`, `optional` | everything else |
 | `linker` | `name`, `role`, `key`, `entrypoint`, at least one of `discover`, `describe` or `manual` | `discover`, `describe`, `manual`, `runtime` | `pattern` |
 | `repository-locator` | `name`, `role`, `entrypoint`, non-empty `accepts` | `runtime`, `display_name`, `description` | `pattern`, `on`, `manual`, `inputs`, `key`, `discover` |
+
+`importer.provides` is one public semantic key; `pattern` (RE2) requires it and exactly one non-optional `link:` input, whose value it matches; `into` is a clean folder relative to the Work, not under `worktree` and not the snapshot. A reviewer item is the name of an Importer in the same manifest or `{"capability": <public key>, "into"?: <folder>}`, listed at most once across `requires` and `optional`.
 
 `repository-locator.accepts` contains only `git_fetch_urls`, `name`, and `query`. `path` is not accepted because its presence makes the core validate the path directly, without executing Locators. `conventions[]` remains outside `components[]`; its entry contains only `name` and `prefixes[]`. Incompatible fields make installation or update invalid. There is no `invocation`, `type`, `capabilities`, `hooks`, `priority`, `score`, or recommended position field.
 
@@ -283,6 +299,8 @@ On success, it returns the data it managed to resolve. Core fields are explicit;
 
 Under ADR-0031 (PRD FR-84), the response may also contain `modes`, keyed by `new`, `contribution`, or `fork`, with links/meta overrides. The core validates base publication and every entry before materialization, retains the validated response through mode selection, shallowly overlays the selected maps, then binds the effective keys to the Starter provider/source instance and passes them to atomic creation. The modes map does not alter mode offers or persist. Unknown names and invalid mode output fail with `starter-response-invalid` (37), including invalid unselected entries. Detailed wire behavior is in `specs/010-link-improvements/contracts/starter-protocol.md`.
 
+`review` is a further mode, offered only to `work review`: its entry in `modes` is complete rather than an override (§15), and `work start` ignores it.
+
 The absence of `start_modes` means a new Work. When present, the core offers exactly the modes returned and persists the chosen mode in `work.start_mode`; when absent, it persists `new`. Branch convention is neither an input nor an output of the Starter. Failure of the chosen Starter subprocess or structurally invalid output fails `work start`; there is no `matched: false` result or equivalent.
 
 ### 7.1 Repository Resolution
@@ -392,7 +410,7 @@ An item without a value asks for discovery and one with a value for a descriptio
 
 ## 10. Importers and staging
 
-An Importer has the single domain operation `import`, activatable by `on`, `manual`, or both. `manual` makes it available in `work import` for the current Work. Eligibility and inputs are identical between manual and event-driven activation.
+An Importer has the single domain operation `import`, activatable by `on`, `manual`, both, or by a review asking for it (§15). `manual` makes it available in `work import` for the current Work. Eligibility and inputs are identical between manual and event-driven activation.
 
 The core creates a unique temporary directory for each execution and sends only the resolved inputs and `output_dir`:
 
@@ -406,7 +424,11 @@ The core creates a unique temporary directory for each execution and sends only 
 }
 ```
 
+When a destination folder applies (`into`), the core first moves the output under it inside the staging directory, so the Importer is not told where its files go and every rule below applies to the placed tree.
+
 After success, the core enumerates all produced content, computes destinations in the Work directory, and checks all collisions before modifying it. Without collisions, it incorporates the artifacts and removes the temporary directory. With collision or failure, it incorporates no artifact from that execution and removes the temporary directory. Staging is a data boundary, not a sandbox.
+
+An existing file is a collision unless the snapshot's `imports` record attributes it to the running Importer (qualified name and source registration id) and its content still matches the recorded SHA-256. Such a file is replaced, or left alone when the new content is identical. Originals are kept as `.work-backup-*` siblings until the snapshot carrying the new record is written, which is the commit point; a failure or cancellation before it restores them. Directories are never recorded, and files an Importer no longer produces are kept (ADR-0041).
 
 ***
 
@@ -528,6 +550,9 @@ work repository root replace <PATH...>
 
 work convention show
 work convention set <CONVENTION>
+
+work review <LINK> [--yes] [-- ARGS...]
+work review resume | remove | prune
 ```
 
 Read commands (`status`, `list`, `show`, and `plugin update --check`) accept `--json` and are pure. `--yes` confirms already determined impacts; it never chooses targets or values. There are no official aliases. The source of every plugin is explicitly chosen by the user and the installed reference is pinned; formal signing is deferred according to ADR-0008. ADR-0025 replaces the plugin grammar; ADR-0019 governs unchanged cross-cutting semantics. Plugin selectors are qualified or use an explicit marketplace flag, with no mixed forms. No compatibility selector or translation alias is part of the API.
@@ -569,3 +594,23 @@ The document is one more image of the administrative journal, so configuration w
 
 Command surface: `work backlog [repository]`; `work repository backlog provider list | view list|add|override|hide|show|remove|order|prefer | item list | config show | provider set | reset`.
 
+## 15. Reviews and reviewers
+
+Governed by ADR-0042 and ADR-0043; realizes PRD FR-106–FR-116. Wire and command detail is in `specs/013-pull-request-review/contracts/`.
+
+| Component | Responsibility |
+|---|---|
+| `internal/review` | Find an area, fetch the pull request, create, rebuild, remove and prune; knows nothing of plugins or terminals |
+| `internal/extension` (`Providers`, `Supplier`) | Decide which Importers can produce an item and produce it |
+| `internal/ipc` (`StartInteractive`) | Start a component on the user's terminal |
+| `internal/cli` | Order the steps and compose link refresh with prune |
+
+**The area.** A review is a Work with `start_mode: "review"` under `reviews/`, identified by its pinned `scm.pull_request` link, one per link. Its Starter answers `modes.review` with `links`, `meta`, `repository`, `name`, `head_ref`, `head_branch` and `target_branch`. The repository is located by the usual policy; head and target are fetched by URL into private refs without moving any branch of the clone. The worktree is a detached HEAD; `base_branch` is the target, `base_commit` the merge base and `head_commit` the head. Fetching precedes any deletion, and a rebuild keeps the Work ID.
+
+**Reviewer.** With one installed it is used, with several the user chooses each time, with none the area is only set up. It is chosen before anything is created. Required items are produced first, then optional ones: a missing required item fails with `review-context-missing` (75) and keeps the area, a missing optional one warns. Start subscriptions do not apply.
+
+**Providing an item.** A named item is that Importer. A capability is any enabled Importer that `provides` it and whose `pattern` accepts the link, those with complete inputs first, then by qualified name, trying the next on failure. A link that a candidate lacks is looked for once, by the first enabled Linker with that key, `discover.automatic` and complete inputs.
+
+**Session.** The reviewer runs in the area's folder with the terminal as its standard streams, without JSON, added environment or cancellation. The administrative lock covers its start only; the review lock, one per link and never waited for (`review-busy`, 76), covers rebuild, session, removal and prune. A non-zero exit is `reviewer-failed` (77). The terminal ends in the area's folder.
+
+**Removal.** `review remove` and `review prune` delete the worktree, folder and index row, never a branch or the clone. Prune first checks the status of every pull request not known to be final, then deletes the reviews whose status is final. Reviews are not listed by `resume` or `archive`, and refresh describes their links without discovering new ones.

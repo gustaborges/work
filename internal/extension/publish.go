@@ -227,8 +227,8 @@ func publicationContext(ctx context.Context, expected workcontext.Context) (work
 	if current.State.Work.Status == work.StatusArchived {
 		return workcontext.Context{}, diag.New(diag.TargetArchived, "that Work was archived before enrichment commitment")
 	}
-	if filepath.Base(filepath.Dir(current.WorkDir)) != work.StatusInProgress {
-		return workcontext.Context{}, diag.New(diag.SnapshotUnreadable, "the Work is no longer in the active area")
+	if filepath.Base(filepath.Dir(current.WorkDir)) != current.State.Work.Area() {
+		return workcontext.Context{}, diag.New(diag.SnapshotUnreadable, "the Work is not in the area its snapshot belongs to")
 	}
 	return current, nil
 }

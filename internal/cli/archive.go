@@ -130,6 +130,8 @@ func runArchive(cmd *cobra.Command, args []string, f archiveFlags) error {
 			seen[id] = true
 			r, outcome := worklist.Resolve(all, id)
 			switch outcome {
+			case worklist.Review:
+				return reviewNotAccepted("work archive")
 			case worklist.NotFound:
 				fmt.Fprintf(errOut, "note: %s: not found\n", id)
 				unknown++
