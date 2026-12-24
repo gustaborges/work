@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"time"
 
 	"github.com/gustaborges/work/internal/diag"
 	"github.com/gustaborges/work/internal/lockfile"
@@ -14,7 +15,7 @@ import (
 func annotateRevisions(reg *registry.Registry) {
 	for i := range reg.Components {
 		c := &reg.Components[i]
-		p, owned := reg.PackageByAlias(c.Alias)
+		p, owned := reg.PackageByProvider(c.Provider)
 		b, _ := json.Marshal(struct {
 			Package registry.Package
 			Owned   bool
@@ -27,7 +28,7 @@ func annotateRevisions(reg *registry.Registry) {
 // a Work lock and prevents administration/Work lock inversion during publish.
 func CheckComponent(reg *registry.Registry, selected registry.Component) error {
 	for _, current := range reg.Components {
-		if current.QualifiedName() == selected.QualifiedName() && reg.PackageEnabled(current.Alias) && reflect.DeepEqual(current, selected) {
+		if current.QualifiedName() == selected.QualifiedName() && reg.PackageEnabled(current.Provider) && reflect.DeepEqual(current, selected) {
 			return nil
 		}
 	}
@@ -56,4 +57,31 @@ func WithInvocation(ctx context.Context, h workhome.Home, selected registry.Comp
 		return err
 	}
 	return invoke()
+}
+
+// WithInvocations holds the administrative lock once around a set of component
+// runs, so they can proceed in parallel, waiting at most wait for it. Every
+// selected component is revalidated before the callback, which receives the
+// registry they were checked against.
+//
+// Unlike WithInvocation's callback, this one may take Work locks to commit
+// results while the administrative lock is held. That is safe only because
+// nothing takes a Work lock and then the administrative lock: publication
+// revalidates with the lock-free Read.
+func WithInvocations(ctx context.Context, h workhome.Home, selected []registry.Component, wait time.Duration, invoke func(*registry.Registry) error) error {
+	release, err := acquire(ctx, h, wait)
+	if err != nil {
+		return err
+	}
+	defer release()
+	s, err := Read(ctx, h)
+	if err != nil {
+		return err
+	}
+	for _, c := range selected {
+		if err := CheckComponent(s.Registry, c); err != nil {
+			return err
+		}
+	}
+	return invoke(s.Registry)
 }

@@ -16,7 +16,7 @@ func newRepositoryCmd() *cobra.Command {
 			if err := hubGuard(cmd, "run `work repository locator list`, `work repository policy list`, `work repository root list` or `work repository --help`"); err != nil {
 				return err
 			}
-			return runHub(cmd, runRepositoryHub)
+			return runRepositoryHub(cmd)
 		},
 	}
 	// locator/policy/root are children of this command, not of the root `work`
@@ -26,6 +26,6 @@ func newRepositoryCmd() *cobra.Command {
 	// prints Cobra's plain "Available Commands" listing, which already
 	// satisfies "grouped help for locator/policy/root" (contracts/
 	// cli-work-repository.md).
-	cmd.AddCommand(newRepositoryLocatorCmd(), newRepositoryPolicyCmd(), newRepositoryRootCmd())
+	cmd.AddCommand(newRepositoryLocatorCmd(), newRepositoryPolicyCmd(), newRepositoryRootCmd(), newRepositoryBacklogCmd())
 	return cmd
 }

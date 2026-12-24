@@ -192,12 +192,33 @@ assertion that no ANSI / no prompt was emitted.
 ## Q15 — Full F1 + F2 regression (SC-007)
 
 ```bash
+make seed               # prepare the host assets before Go tests
 go test ./...            # includes tests/integration F1 S1–S12 + F2 S1–S13
 make lint
 ```
 
 **Expect:** green on `ubuntu-latest`, `macos-latest`, `windows-latest`. Zero change
 to any F1/F2 `.txtar` assertion except the interactive-bare-`work` exit code.
+
+## Q16 — Shared presentation continuity (ADR-0038; PRD FR-83)
+
+Run `go test ./internal/present/...` and the presentation PTY tests, including
+`TestMarketplaceManagerGeometryAndTerminalCapabilities`, `TestSelectorGeometryIsStable`,
+`TestStartSelectorCollapsesToReceipt`, `TestManualContextGeometry` and resume tests.
+
+Inspect start/link wizard steps, resume, plugin lists/details/forms/reviews,
+repository/convention screens and import/archive at 40×10, 80×24 and 160×50,
+including resize down/up. Names and metadata scroll as complete entries; multiline
+entries have one blank line between them at normal heights. Single-line lists
+stay compact. Footer keys use foreground, descriptions use muted text, and hints
+wrap only between bindings supported by the current screen. No wizard top rule
+remains. Below 16 rows decorative gaps disappear; below 12 the footer rule does too.
+
+Repeat with light/dark backgrounds, ANSI16, ANSI256, true color and color disabled.
+Focus remains separate from checkbox selection. Review destructive actions,
+long Unicode names, wrapped hints, empty filters and scrolling. Confirm stable
+receipts, cancellation and stdout. Compare import/archive renders against the
+pre-extraction picker as a regression check.
 
 ---
 
@@ -220,4 +241,5 @@ to any F1/F2 `.txtar` assertion except the interactive-bare-`work` exit code.
 | Q13 | US5 | FR-026 | SC-007 |
 | Q14 | US5 | FR-027, FR-028 | SC-007 |
 | Q15 | all | FR-031, FR-032 | SC-007 |
+| Q16 | US1, US3, US5 | FR-002, FR-006, FR-008–FR-010, FR-031; PRD FR-83 | SC-003, SC-004, SC-007, SC-008 |
 | Q6 (discovery moderation) | US2 | FR-022 | SC-006 (moderated check, not automated) |

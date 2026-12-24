@@ -80,6 +80,28 @@ var (
 	AdministrationRecoveryRequired = Category{Token: "administration-recovery-required", Code: 54}
 	AdministrationCleanupFailed    = Category{Token: "administration-cleanup-failed", Code: 55}
 	AdministrationBusy             = Category{Token: "administration-busy", Code: 56}
+
+	// Marketplace distribution categories.
+	MarketplaceInvalid           = Category{Token: "marketplace-invalid", Code: 57}
+	MarketplaceNameConflict      = Category{Token: "marketplace-name-conflict", Code: 58}
+	MarketplaceSourceUnavailable = Category{Token: "marketplace-source-unavailable", Code: 59}
+	MarketplaceEntryUnavailable  = Category{Token: "marketplace-entry-unavailable", Code: 60}
+	MarketplaceUpgradeFailed     = Category{Token: "marketplace-upgrade-failed", Code: 61}
+	SkillTargetConflict          = Category{Token: "skill-target-conflict", Code: 62}
+	SkillInstallBusy             = Category{Token: "skill-install-busy", Code: 63}
+	SkillRecoveryRequired        = Category{Token: "skill-recovery-required", Code: 64}
+	SkillCleanupPending          = Category{Token: "skill-cleanup-pending", Code: 65}
+	SkillIOFailed                = Category{Token: "skill-io-failed", Code: 66}
+
+	// RefreshFailed reports that some link check of `work refresh` failed; the
+	// successful ones are saved.
+	RefreshFailed = Category{Token: "refresh-failed", Code: 67}
+
+	// Repository backlog categories.
+	BacklogProviderFailed = Category{Token: "backlog-provider-failed", Code: 68}
+	BacklogUnavailable    = Category{Token: "backlog-unavailable", Code: 69}
+	BacklogConfigInvalid  = Category{Token: "backlog-config-invalid", Code: 70}
+	BacklogCursorInvalid  = Category{Token: "backlog-cursor-invalid", Code: 71}
 )
 
 // All lists every category including OK, ordered by exit code. Tests assert the
@@ -94,6 +116,10 @@ var All = []Category{
 	StarterNotMatched, StarterAmbiguous, StarterResponseInvalid, ConventionUnknown,
 	ManualComponentUnavailable, ManualComponentAmbiguous, NoEligibleComponent, RequiredInputMissing, LinkFailed, ExtensionStartFailed, ExtensionFailed, ExtensionResponseInvalid, ExtensionOutputRefused, ExtensionPersistFailed, ExtensionCleanupFailed,
 	PluginUpdateFailed, PluginUninstallFailed, PluginPolicyDependency, AdministrationConflict, AdministrationRecoveryRequired, AdministrationCleanupFailed, AdministrationBusy,
+	MarketplaceInvalid, MarketplaceNameConflict, MarketplaceSourceUnavailable, MarketplaceEntryUnavailable, MarketplaceUpgradeFailed,
+	SkillTargetConflict, SkillInstallBusy, SkillRecoveryRequired, SkillCleanupPending, SkillIOFailed,
+	RefreshFailed,
+	BacklogProviderFailed, BacklogUnavailable, BacklogConfigInvalid, BacklogCursorInvalid,
 }
 
 // IsManualOperation reports whether c is one of the categories a manual link or
@@ -249,6 +275,10 @@ func (w Warning) WithCause(cause error) Warning {
 
 // FormatWarning renders the single non-interactive stderr line
 // "warning: <token>: <alias>/<name> (<operation>) for Work <id>: <summary>".
+// A failure that spans several Works names none.
 func FormatWarning(w Warning) string {
+	if w.Work == "" {
+		return fmt.Sprintf("warning: %s: %s (%s): %s", w.Token, w.Component, w.Operation, w.Summary)
+	}
 	return fmt.Sprintf("warning: %s: %s (%s) for Work %s: %s", w.Token, w.Component, w.Operation, w.Work, w.Summary)
 }

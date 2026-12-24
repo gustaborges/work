@@ -24,13 +24,13 @@ type stepStatus struct {
 
 // stepModel is one interview step: a self-contained interaction the wizard
 // drives. Unlike a standalone tea.Model it never returns tea.Quit and never
-// paints the wizard chrome (the top rule, the wizard title, the receipt trail) —
+// paints the wizard chrome (the wizard title and receipt trail) —
 // body renders only this step's own content and the wizard composes the frame.
 type stepModel interface {
 	Init() tea.Cmd
 	Update(tea.Msg) (stepModel, tea.Cmd)
 	// body renders this step's content for an interior of width×height cells,
-	// without the wizard's rule/title/receipts and without the viewport clamp
+	// without the wizard's title/receipts and without the viewport clamp
 	// (the wizard clamps the whole composed screen).
 	body(width, height int) string
 	// status reports whether the step has reached a terminal state.

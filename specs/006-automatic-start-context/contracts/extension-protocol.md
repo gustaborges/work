@@ -139,6 +139,8 @@ with the next component (FR-035, FR-036).
 
 ## 8. Interrupt
 
+On Unix, cancellable Linkers and Importers run in a separate process group. Work handles the terminal interrupt and stops the component and any helpers still in that group.
+
 The first interrupt kills the running extension, discards whatever it produced (a returned
 value is not persisted; the stage is removed and nothing is incorporated), skips every remaining
 component, reports one `extension-interrupted` warning, and lets `work start` finish normally:

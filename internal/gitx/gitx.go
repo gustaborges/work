@@ -36,8 +36,14 @@ func (e *CommandError) Error() string {
 func (e *CommandError) Unwrap() error { return e.Err }
 
 // run executes `git <args...>` and returns trimmed stdout.
-func run(args ...string) (string, error) {
+func run(args ...string) (string, error) { return runEnv(nil, args...) }
+
+// runEnv is run with extra KEY=VALUE entries added to git's environment.
+func runEnv(env []string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
+	if len(env) > 0 {
+		cmd.Env = append(cmd.Environ(), env...)
+	}
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb
@@ -346,6 +352,19 @@ func (r Repo) IsDirty() (bool, error) {
 	return strings.TrimSpace(out) != "", nil
 }
 
+// IsDirtyReadOnly is IsDirty for scans that must leave the repository exactly
+// as found. Plain `git status` may refresh and rewrite the index's stat cache;
+// GIT_OPTIONAL_LOCKS=0 stops that. The variable rather than --no-optional-locks
+// because git older than 2.15 ignores the variable but rejects the flag, and a
+// failed scan would be read as a clean worktree.
+func (r Repo) IsDirtyReadOnly() (bool, error) {
+	out, err := runEnv([]string{"GIT_OPTIONAL_LOCKS=0"}, "-C", r.Dir, "status", "--porcelain")
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(out) != "", nil
+}
+
 // SourceRepoOf returns the path to the main repository a linked worktree
 // belongs to, resolved from the worktree's common git directory. It works only
 // while the worktree directory still exists on disk; a removed or moved worktree
@@ -402,6 +421,22 @@ func (r Repo) Remotes() ([]string, error) {
 		}
 	}
 	return names, sc.Err()
+}
+
+// FetchURLs returns every fetch URL configured for the named remote, in Git's
+// order.
+func (r Repo) FetchURLs(name string) ([]string, error) {
+	out, err := r.run("remote", "get-url", "--all", name)
+	if err != nil {
+		return nil, err
+	}
+	var urls []string
+	for _, line := range strings.Split(out, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			urls = append(urls, line)
+		}
+	}
+	return urls, nil
 }
 
 // RemoteURL returns the fetch URL configured for the named remote. ok is

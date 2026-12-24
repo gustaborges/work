@@ -1,0 +1,11 @@
+{
+ "name":"example","version":"1",
+ "components":[
+  {"name":"start","role":"starter","pattern":"^example:","entrypoint":"bin/start.py","runtime":"python3"},
+  {"name":"locate","role":"repository-locator","accepts":["name"],"entrypoint":"bin/locate.py","runtime":"python3"},
+  {"name":"import","role":"importer","manual":{"display_name":"Import example"},"inputs":["work:slug"],"entrypoint":"bin/import.py","runtime":"python3"},
+  {"name":"link","role":"linker","key":"plugin.example.issue","discover":{"automatic":true,"on":[{"event":"refresh:requested"}],"inputs":["work:branch"]},"describe":{"pattern":"^https://example\\.test/"},"manual":{"display_name":"Link example"},"entrypoint":"bin/link.py","runtime":"python3"},
+  {"name":"backlog","role":"backlog-provider","display_name":"Example backlog","entrypoint":"bin/backlog.py","runtime":"python3"}
+ ],
+ "conventions":[{"name":"topic","prefixes":["feature/{slug}"]}]
+}

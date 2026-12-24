@@ -61,6 +61,21 @@ func TestCategoryTable(t *testing.T) {
 		{AdministrationRecoveryRequired, "administration-recovery-required", 54},
 		{AdministrationCleanupFailed, "administration-cleanup-failed", 55},
 		{AdministrationBusy, "administration-busy", 56},
+		{MarketplaceInvalid, "marketplace-invalid", 57},
+		{MarketplaceNameConflict, "marketplace-name-conflict", 58},
+		{MarketplaceSourceUnavailable, "marketplace-source-unavailable", 59},
+		{MarketplaceEntryUnavailable, "marketplace-entry-unavailable", 60},
+		{MarketplaceUpgradeFailed, "marketplace-upgrade-failed", 61},
+		{SkillTargetConflict, "skill-target-conflict", 62},
+		{SkillInstallBusy, "skill-install-busy", 63},
+		{SkillRecoveryRequired, "skill-recovery-required", 64},
+		{SkillCleanupPending, "skill-cleanup-pending", 65},
+		{SkillIOFailed, "skill-io-failed", 66},
+		{RefreshFailed, "refresh-failed", 67},
+		{BacklogProviderFailed, "backlog-provider-failed", 68},
+		{BacklogUnavailable, "backlog-unavailable", 69},
+		{BacklogConfigInvalid, "backlog-config-invalid", 70},
+		{BacklogCursorInvalid, "backlog-cursor-invalid", 71},
 	}
 
 	if len(want) != len(All) {

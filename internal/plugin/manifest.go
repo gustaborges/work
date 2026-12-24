@@ -1,4 +1,4 @@
-// Package plugin parses and validates plugin.json for all four component roles,
+// Package plugin parses and validates plugin.json for every component role,
 // including the Importer and Linker activation declarations (events, Starter
 // restrictions, manual availability and inputs).
 package plugin
@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gustaborges/work/internal/pluginid"
 	"github.com/gustaborges/work/internal/semconv"
 )
 
@@ -36,12 +37,13 @@ type Component struct {
 	Inputs      []string       `json:"inputs,omitempty"`
 	Key         string         `json:"key,omitempty"`
 	Discover    *Discover      `json:"discover,omitempty"`
+	Describe    *Describe      `json:"describe,omitempty"`
 }
 
 // Subscription subscribes a component to a core event. Starters, when
 // present, restricts it to Works produced by the named Starters: each entry is
-// a bare component name (any installed Starter with that name) or
-// "<alias>/<name>" (exactly that component). A Starter that is not installed
+// a bare component name or "<plugin>@<marketplace>/<name>" (exactly that
+// component). A Starter that is not installed
 // is not an error.
 type Subscription struct {
 	Event    string   `json:"event"`
@@ -64,6 +66,14 @@ type Discover struct {
 	Inputs    []string       `json:"inputs,omitempty"`
 }
 
+// Describe is a Linker's declaration that it can report the label and status
+// of a saved link. Pattern is an RE2 expression the link must match; empty
+// matches any value, so eligibility stays decidable without starting anything.
+type Describe struct {
+	Pattern string   `json:"pattern,omitempty"`
+	Inputs  []string `json:"inputs,omitempty"`
+}
+
 // Input is a parsed "<work|meta|link>:<key>[:optional]" declaration.
 type Input struct {
 	Source   string
@@ -82,8 +92,15 @@ const (
 // fully created.
 const EventStartFinalized = "start:finalized"
 
-// CoreEvents are the events a component may subscribe to.
-var CoreEvents = []string{EventStartFinalized}
+// EventRefreshRequested is published when Work looks for missing links again.
+// Only a Linker's discover.on may subscribe to it: refresh never imports.
+const EventRefreshRequested = "refresh:requested"
+
+// CoreEvents are the events a Linker's discovery may subscribe to; an
+// Importer's subscriptions are limited to importerEvents.
+var CoreEvents = []string{EventStartFinalized, EventRefreshRequested}
+
+var importerEvents = []string{EventStartFinalized}
 
 // Convention is one entry of conventions[].
 type Convention struct {
@@ -103,16 +120,17 @@ const (
 	RoleRepositoryLocator = "repository-locator"
 	RoleImporter          = "importer"
 	RoleLinker            = "linker"
+	RoleBacklogProvider   = "backlog-provider"
 )
 
-var validRoles = []string{RoleStarter, RoleRepositoryLocator, RoleImporter, RoleLinker}
+var validRoles = []string{RoleStarter, RoleRepositoryLocator, RoleImporter, RoleLinker, RoleBacklogProvider}
 
 // allComponentKeys is every key any role may carry. A component key outside this
 // set is invalid regardless of role (this is where invocation, type,
 // capabilities, hooks, priority, score, and typos are rejected).
 var allComponentKeys = []string{
 	"name", "role", "entrypoint", "runtime", "pattern", "accepts",
-	"display_name", "description", "on", "manual", "inputs", "key", "discover",
+	"display_name", "description", "on", "manual", "inputs", "key", "discover", "describe",
 }
 
 var topLevelKeys = []string{"name", "version", "components", "conventions"}
@@ -132,40 +150,30 @@ var roleRules = map[string]roleRule{
 	RoleStarter: {
 		required:  []string{"name", "role", "entrypoint"},
 		allowed:   []string{"pattern", "runtime"},
-		forbidden: []string{"accepts", "display_name", "description", "on", "manual", "inputs", "key", "discover"},
+		forbidden: []string{"accepts", "display_name", "description", "on", "manual", "inputs", "key", "discover", "describe"},
 	},
 	RoleRepositoryLocator: {
 		required:  []string{"name", "role", "entrypoint", "accepts"},
 		allowed:   []string{"runtime", "display_name", "description"},
-		forbidden: []string{"pattern", "on", "manual", "inputs", "key", "discover"},
+		forbidden: []string{"pattern", "on", "manual", "inputs", "key", "discover", "describe"},
 	},
 	RoleImporter: {
 		required:  []string{"name", "role", "entrypoint"},
 		allowed:   []string{"on", "manual", "inputs", "runtime"},
-		forbidden: []string{"pattern", "accepts", "display_name", "description", "key", "discover"},
+		forbidden: []string{"pattern", "accepts", "display_name", "description", "key", "discover", "describe"},
 		anyOf:     [][]string{{"on", "manual"}},
 	},
 	RoleLinker: {
 		required:  []string{"name", "role", "key", "entrypoint"},
-		allowed:   []string{"discover", "manual", "runtime"},
+		allowed:   []string{"discover", "describe", "manual", "runtime"},
 		forbidden: []string{"pattern", "accepts", "display_name", "description", "on", "inputs"},
-		anyOf:     [][]string{{"discover", "manual"}},
+		anyOf:     [][]string{{"discover", "describe", "manual"}},
 	},
-}
-
-// aliasGrammar is a single path segment: an alias names a directory under
-// plugin storage, so it must not be able to leave it (separators, "." and
-// "..") or be mistaken for a leftover dot-prefixed staging directory.
-var aliasGrammar = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-
-// ValidateAlias reports why alias cannot name an installed package. A ".old"
-// suffix is refused because that is the backup name of a package being
-// replaced, so alias "x.old" would collide with a replacement of "x".
-func ValidateAlias(alias string) error {
-	if !aliasGrammar.MatchString(alias) || strings.HasSuffix(alias, ".old") {
-		return fmt.Errorf("%q is not a valid plugin alias: use letters, digits, '.', '_' and '-', starting with a letter or digit, and not ending in \".old\"", alias)
-	}
-	return nil
+	RoleBacklogProvider: {
+		required:  []string{"name", "role", "entrypoint"},
+		allowed:   []string{"runtime", "display_name", "description"},
+		forbidden: []string{"pattern", "accepts", "on", "manual", "inputs", "key", "discover", "describe"},
+	},
 }
 
 var inputsGrammar = regexp.MustCompile(`^(work|meta|link):([^:]+)(:optional)?$`)
@@ -212,7 +220,7 @@ func Parse(data []byte) (*Manifest, error) {
 	if err := json.Unmarshal(top["name"], &m.Name); err != nil || strings.TrimSpace(m.Name) == "" {
 		return nil, fmt.Errorf("plugin.json: %q must be a non-empty string", "name")
 	}
-	if err := ValidateAlias(m.Name); err != nil {
+	if err := pluginid.ValidateName(m.Name); err != nil {
 		return nil, fmt.Errorf("plugin.json: name: %w", err)
 	}
 	if err := json.Unmarshal(top["version"], &m.Version); err != nil || strings.TrimSpace(m.Version) == "" {
@@ -280,6 +288,10 @@ func parseComponent(raw map[string]json.RawMessage, pluginName string) (Componen
 		}
 	}
 
+	if d, ok := raw["describe"]; ok && !strings.HasPrefix(strings.TrimSpace(string(d)), "{") {
+		return c, fmt.Errorf("describe must be an object")
+	}
+
 	// Decode into the typed struct now that keys are known-good.
 	blob, _ := json.Marshal(raw)
 	dec := json.NewDecoder(strings.NewReader(string(blob)))
@@ -290,6 +302,9 @@ func parseComponent(raw map[string]json.RawMessage, pluginName string) (Componen
 
 	if strings.TrimSpace(c.Name) == "" {
 		return c, fmt.Errorf("name must be non-empty")
+	}
+	if err := pluginid.ValidateName(c.Name); err != nil {
+		return c, fmt.Errorf("component %w", err)
 	}
 	if strings.TrimSpace(c.Entrypoint) == "" {
 		return c, fmt.Errorf("entrypoint must be non-empty")
@@ -325,40 +340,78 @@ func validateActivation(c Component, pluginName string) error {
 			return fmt.Errorf("linker key: %w", err)
 		}
 	}
-	if err := validateSubscriptions("on", c.On, c.On != nil); err != nil {
+	if err := validateSubscriptions("on", c.On, c.On != nil, importerEvents); err != nil {
 		return err
 	}
 	if c.Manual != nil && strings.TrimSpace(c.Manual.DisplayName) == "" {
 		return fmt.Errorf("manual.display_name must be a non-empty string")
 	}
-	if err := validateInputs(c.Inputs); err != nil {
+	if err := validateInputs(pluginName, c.Inputs); err != nil {
 		return err
 	}
 	if d := c.Discover; d != nil {
-		if err := validateSubscriptions("discover.on", d.On, d.On != nil); err != nil {
+		if err := validateSubscriptions("discover.on", d.On, d.On != nil, CoreEvents); err != nil {
 			return err
 		}
-		if err := validateInputs(d.Inputs); err != nil {
+		if err := validateInputs(pluginName, d.Inputs); err != nil {
 			return fmt.Errorf("discover: %w", err)
+		}
+	}
+	if d := c.Describe; d != nil {
+		if _, err := regexp.Compile(d.Pattern); err != nil {
+			return fmt.Errorf("describe.pattern %q is not a valid regular expression: %w", d.Pattern, err)
+		}
+		if err := validateInputs(pluginName, d.Inputs); err != nil {
+			return fmt.Errorf("describe: %w", err)
+		}
+		if c.Discover != nil {
+			return validateSharedInputs(c.Discover.Inputs, d.Inputs)
 		}
 	}
 	return nil
 }
 
-func validateSubscriptions(field string, subs []Subscription, present bool) error {
+// validateSharedInputs rejects a bare key that discovery and description read
+// from different places: one request item may carry both sets of inputs.
+func validateSharedInputs(discover, describe []string) error {
+	sources := map[string]string{}
+	for _, raw := range discover {
+		in, err := ParseInput(raw)
+		if err != nil {
+			return err
+		}
+		sources[in.Key] = in.Source
+	}
+	for _, raw := range describe {
+		in, err := ParseInput(raw)
+		if err != nil {
+			return err
+		}
+		if source, ok := sources[in.Key]; ok && source != in.Source {
+			return fmt.Errorf("discover and describe inputs read key %q from both %s and %s", in.Key, source, in.Source)
+		}
+	}
+	return nil
+}
+
+func validateSubscriptions(field string, subs []Subscription, present bool, events []string) error {
 	if present && len(subs) == 0 {
 		return fmt.Errorf("%s must be a non-empty array of subscriptions", field)
 	}
 	for i, sub := range subs {
-		if !slices.Contains(CoreEvents, sub.Event) {
-			return fmt.Errorf("%s[%d]: %q is not a core event (%s)", field, i, sub.Event, strings.Join(CoreEvents, ", "))
+		if !slices.Contains(events, sub.Event) {
+			problem := "is not a core event"
+			if slices.Contains(CoreEvents, sub.Event) {
+				problem = "cannot be subscribed to here"
+			}
+			return fmt.Errorf("%s[%d]: %q %s (%s)", field, i, sub.Event, problem, strings.Join(events, ", "))
 		}
 		if sub.Starters != nil && len(sub.Starters) == 0 {
 			return fmt.Errorf("%s[%d]: starters must be non-empty when present", field, i)
 		}
 		for _, st := range sub.Starters {
 			if !validStarterRef(st) {
-				return fmt.Errorf("%s[%d]: starters entry %q must be <name> or <alias>/<name>", field, i, st)
+				return fmt.Errorf("%s[%d]: starters entry %q must be <name> or <plugin>@<marketplace>/<name>", field, i, st)
 			}
 		}
 	}
@@ -369,21 +422,28 @@ func validStarterRef(s string) bool {
 	if strings.TrimSpace(s) == "" {
 		return false
 	}
-	alias, name, qualified := strings.Cut(s, "/")
-	if !qualified {
+	if !strings.ContainsAny(s, "/@") {
 		return true
 	}
-	return alias != "" && name != "" && !strings.Contains(name, "/")
+	_, err := pluginid.ParseRef(s)
+	return err == nil
 }
 
 // validateInputs parses every entry and rejects a key repeated in any
-// namespace: the delivered document is keyed by the bare key.
-func validateInputs(inputs []string) error {
+// namespace: the delivered document is keyed by the bare key. A relative
+// private key must name the declaring plugin; reading another provider's data
+// takes the explicit qualified spelling.
+func validateInputs(declarer string, inputs []string) error {
 	seen := map[string]string{}
 	for _, raw := range inputs {
 		in, err := ParseInput(raw)
 		if err != nil {
 			return err
+		}
+		if in.Source != SourceWork {
+			if err := semconv.ValidateOwnInput(declarer, in.Key); err != nil {
+				return fmt.Errorf("inputs entry %q: %w", raw, err)
+			}
 		}
 		if prev, dup := seen[in.Key]; dup {
 			return fmt.Errorf("inputs entries %q and %q name the same key %q", prev, raw, in.Key)
@@ -402,6 +462,9 @@ func parseConvention(raw map[string]json.RawMessage) (Convention, error) {
 	}
 	if err := json.Unmarshal(raw["name"], &cv.Name); err != nil || strings.TrimSpace(cv.Name) == "" {
 		return cv, fmt.Errorf("name must be a non-empty string")
+	}
+	if err := pluginid.ValidateName(cv.Name); err != nil {
+		return cv, fmt.Errorf("convention %w", err)
 	}
 	if _, ok := raw["prefixes"]; !ok {
 		return cv, fmt.Errorf("missing prefixes")

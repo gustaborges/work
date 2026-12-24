@@ -143,7 +143,7 @@ func TestWizardHistoryDoesNotHideTheLastOption(t *testing.T) {
 	}
 }
 
-func TestWizardViewIsAltScreenBoundedWithRuleAndTitle(t *testing.T) {
+func TestWizardViewIsAltScreenBoundedWithTitle(t *testing.T) {
 	w := testWizard(WizardSpec{
 		Title: "Start a Work",
 		Steps: []Step{InputStep("slug", func(Answers) (InputSpec, error) {
@@ -156,8 +156,8 @@ func TestWizardViewIsAltScreenBoundedWithRuleAndTitle(t *testing.T) {
 	if !view.AltScreen {
 		t.Errorf("wizard view is not alt-screen")
 	}
-	if !strings.HasPrefix(view.Content, strings.Repeat("─", 40)) {
-		t.Errorf("view does not start with the full-width rule:\n%q", view.Content)
+	if !strings.HasPrefix(view.Content, "Start a Work\n") {
+		t.Errorf("view must start with journey title:\n%s", view.Content)
 	}
 	if !strings.Contains(view.Content, "Start a Work") || !strings.Contains(view.Content, "Slug") {
 		t.Errorf("view missing wizard title or step title:\n%s", view.Content)
@@ -191,7 +191,7 @@ func TestWizardKeepsActiveConfirmVisibleWhenReceiptsFillViewport(t *testing.T) {
 	}
 	w = send(w, tea.WindowSizeMsg{Width: 80, Height: 24})
 	view := w.View()
-	for _, want := range []string{"[ Create ]", "Cancel", "y/n · esc cancel"} {
+	for _, want := range []string{"[ Create ]", "Cancel", "esc cancel"} {
 		if !strings.Contains(view.Content, want) {
 			t.Errorf("view lost active confirm content %q:\n%s", want, view.Content)
 		}

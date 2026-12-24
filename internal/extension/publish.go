@@ -31,10 +31,14 @@ type PublishParams struct {
 	Component registry.Component
 	Operation string
 	Value     string
-	Reload    func() (*registry.Registry, error)
-	Record    func(workcontext.Context, projection.Provenance) error
-	Now       func() time.Time
-	write     func(string, *work.State) error // deterministic commitment fault injection
+	// Label and Status are what a discovering Linker reported about Value. A
+	// manual link carries neither.
+	Label  string
+	Status *work.LinkStatus
+	Reload func() (*registry.Registry, error)
+	Record func(workcontext.Context, projection.Provenance) error
+	Now    func() time.Time
+	write  func(string, *work.State) error // deterministic commitment fault injection
 }
 
 // PublishResult describes a committed canonical link. Diagnostics concern
@@ -42,10 +46,15 @@ type PublishParams struct {
 type PublishResult struct {
 	State       *work.State
 	Diagnostics []string
+	// Kept reports that a discovery was dropped because the user had set the
+	// link with `work link`; nothing was written.
+	Kept bool
 }
 
 // PublishLink rereads the complete canonical state under the per-Work lock,
 // replacing exactly one link and preserving concurrent unrelated publications.
+// The previous value's description is discarded. A manual link pins the value,
+// and a discovery never replaces a pinned one.
 func PublishLink(ctx context.Context, p PublishParams) (PublishResult, error) {
 	var result PublishResult
 	id := p.Expected.State.Work.ID
@@ -63,38 +72,28 @@ func PublishLink(ctx context.Context, p PublishParams) (PublishResult, error) {
 	if err := semconv.ValidLinkValue(p.Value); err != nil {
 		return result, diag.Wrap(diag.Usage, err, "supply a non-empty link value")
 	}
-	release, err := lockfile.AcquireContext(ctx, p.Home.WorkLockPath(id), lockTimeout)
+	target, release, err := lockTarget(ctx, p)
 	if err != nil {
-		if ctx.Err() != nil {
-			return result, cancelled()
+		if errors.Is(err, errCommitLock) {
+			return result, failure(err)
 		}
-		return result, failure(err)
+		return result, err
 	}
 	defer release()
-	// Revalidation happens after waiting, never by selecting a replacement.
-	if p.Reload == nil {
-		return result, failure(fmt.Errorf("provider catalog unavailable"))
+	current, linkKey := target.context, target.key
+	now := p.Now
+	if now == nil {
+		now = time.Now
 	}
-	reg, err := p.Reload()
-	if err != nil {
-		return result, err
-	}
-	if p.Operation == OpLink {
-		latest, err := ResolveManual(reg, plugin.RoleLinker, p.Component.QualifiedName())
-		if err != nil {
-			return result, err
+	if p.Operation == OpDiscover {
+		if current.State.LinkDetails[linkKey].Pinned {
+			return PublishResult{State: current.State, Kept: true}, nil
 		}
-		if latest.Key != p.Component.Key {
-			return result, diag.New(diag.ManualComponentUnavailable, "the selected manual Linker's key has changed; select it again")
-		}
-	} else if semconv.ValidatePublished(reg.PluginNameOf(p.Component.Alias), p.Component.Key) != nil {
-		return result, failure(fmt.Errorf("invalid published key"))
+		current.State.SetLink(linkKey, p.Value, false)
+		current.State.RecordCheck(linkKey, p.Label, p.Status, now())
+	} else {
+		current.State.SetLink(linkKey, p.Value, true)
 	}
-	current, err := publicationContext(ctx, p.Expected)
-	if err != nil {
-		return result, err
-	}
-	current.State.Links[p.Component.Key] = p.Value
 	if ctx.Err() != nil {
 		return result, cancelled()
 	}
@@ -110,17 +109,95 @@ func PublishLink(ctx context.Context, p PublishParams) (PublishResult, error) {
 	}
 	// Rename is the commitment point: later cancellation is successful.
 	result.State = current.State
-	now := p.Now
-	if now == nil {
-		now = time.Now
-	}
 	if p.Record != nil {
-		entry := projection.Provenance{WorkID: id, Section: "links", Key: p.Component.Key, SourceComponent: p.Component.QualifiedName(), SourceOperation: p.Operation, RecordedAt: now().UTC().Format(time.RFC3339)}
+		entry := projection.Provenance{WorkID: id, Section: "links", Key: linkKey, SourceComponent: p.Component.QualifiedName(), SourceOperation: p.Operation, RecordedAt: now().UTC().Format(time.RFC3339)}
 		if err := p.Record(current, entry); err != nil {
 			result.Diagnostics = append(result.Diagnostics, fmt.Sprintf("%s: link provenance was not recorded: %v", p.Component.QualifiedName(), err))
 		}
 	}
 	return result, nil
+}
+
+// errCommitLock marks a failure to take the Work lock or to identify the
+// provider, which PublishLink reports as a failed link.
+var errCommitLock = errors.New("cannot commit to the Work")
+
+type commitTarget struct {
+	context workcontext.Context
+	// key is the stored link key the component publishes.
+	key string
+}
+
+// lockTarget takes the per-Work lock and, under it, revalidates the component
+// and rereads the Work. The returned release must be called when err is nil.
+func lockTarget(ctx context.Context, p PublishParams) (commitTarget, func(), error) {
+	var target commitTarget
+	cancelled := func() error { return diag.Wrap(diag.Cancelled, ctx.Err(), "link cancelled") }
+	release, err := lockfile.AcquireContext(ctx, p.Home.WorkLockPath(p.Expected.State.Work.ID), lockTimeout)
+	if err != nil {
+		if ctx.Err() != nil {
+			return target, nil, cancelled()
+		}
+		return target, nil, fmt.Errorf("%w: %w", errCommitLock, err)
+	}
+	fail := func(err error) (commitTarget, func(), error) {
+		release()
+		return commitTarget{}, nil, err
+	}
+	// Revalidation happens after waiting, never by selecting a replacement.
+	if p.Reload == nil {
+		return fail(fmt.Errorf("%w: provider catalog unavailable", errCommitLock))
+	}
+	reg, err := p.Reload()
+	if err != nil {
+		return fail(err)
+	}
+	if p.Operation == OpLink {
+		latest, err := ResolveManual(reg, plugin.RoleLinker, p.Component.QualifiedName())
+		if err != nil {
+			return fail(err)
+		}
+		if latest.Key != p.Component.Key {
+			return fail(diag.New(diag.ManualComponentUnavailable, "the selected manual Linker's key has changed; select it again"))
+		}
+	} else if semconv.ValidatePublished(p.Component.Provider.Plugin, p.Component.Key) != nil {
+		return fail(fmt.Errorf("%w: invalid published key", errCommitLock))
+	}
+	target.context, err = publicationContext(ctx, p.Expected)
+	if err != nil {
+		return fail(err)
+	}
+	pkg, ok := reg.PackageByProvider(p.Component.Provider)
+	if !ok {
+		return fail(diag.New(diag.ManualComponentUnavailable, "the publishing plugin is no longer installed; select it again"))
+	}
+	// A private key is stored against the publishing source instance so a
+	// homonymous provider, or a re-registered source, never reads or overwrites it.
+	target.key = semconv.BindPublished(p.Component.Provider, pkg.Provenance.RegistrationID, p.Component.Key)
+	return target, release, nil
+}
+
+// recordEmptyCheck saves that p.Component looked for its link and found
+// nothing. A link already present is left as it is.
+func recordEmptyCheck(ctx context.Context, p PublishParams) (*work.State, error) {
+	target, release, err := lockTarget(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	current := target.context
+	if _, linked := current.State.Links[target.key]; linked {
+		return current.State, nil
+	}
+	now := p.Now
+	if now == nil {
+		now = time.Now
+	}
+	current.State.RecordCheck(target.key, "", nil, now())
+	if err := work.WriteContext(ctx, current.SnapshotPath, current.State); err != nil {
+		return nil, err
+	}
+	return current.State, nil
 }
 
 func publicationContext(ctx context.Context, expected workcontext.Context) (workcontext.Context, error) {

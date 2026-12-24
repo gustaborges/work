@@ -1,0 +1,8 @@
+{
+  "name": "invalid-refresh-event",
+  "version": "1.0.0",
+  "components": [
+    {"name": "i", "role": "importer", "entrypoint": "i", "on": [{"event": "refresh:requested"}]}
+  ],
+  "conventions": []
+}

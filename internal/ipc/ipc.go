@@ -104,6 +104,7 @@ type StarterInput struct {
 // the core; any other keys the subprocess emits are ignored (FR-018 trust
 // boundary).
 type StarterResponse struct {
+	Modes      json.RawMessage     `json:"modes,omitempty"`
 	Repository RepositoryReference `json:"repository"`
 	BaseBranch string              `json:"base_branch,omitempty"`
 	StartModes []string            `json:"start_modes,omitempty"`
@@ -125,18 +126,6 @@ type LocatorResponse struct {
 // Match is one filesystem candidate a Locator found.
 type Match struct {
 	RepoPath string `json:"repo_path"`
-}
-
-// LinkerInput is the stdin payload for a Linker: only the declared inputs
-// that resolved, keyed by bare key.
-type LinkerInput struct {
-	Inputs map[string]any `json:"inputs"`
-}
-
-// LinkerResponse is what a Linker discovered. Value is empty when it found
-// nothing; a returned value is never empty (see InvokeLinker).
-type LinkerResponse struct {
-	Value string
 }
 
 // ImporterInput is the stdin payload for an Importer: its resolved inputs and
@@ -170,6 +159,9 @@ func Run(t Target, stdinJSON []byte) (Result, error) {
 // the error wraps ctx.Err(), so callers can tell an interrupt from a failure.
 func RunContext(ctx context.Context, t Target, stdinJSON []byte) (Result, error) {
 	cmd := t.command(ctx)
+	if ctx.Done() != nil {
+		configureCancellableProcess(cmd)
+	}
 	cmd.Stdin = bytes.NewReader(stdinJSON)
 	var out responseBuffer
 	errTail := &tailBuffer{max: stderrTailBytes}
@@ -232,35 +224,6 @@ func InvokeLocator(t Target, in LocatorInput) (*LocatorResponse, error) {
 		return nil, fmt.Errorf("ipc: locator %s produced invalid JSON: %w", t, err)
 	}
 	return &resp, nil
-}
-
-// InvokeLinker runs a Linker and interprets its answer. Empty stdout, {} and a
-// null or absent "value" all mean "nothing found" (empty LinkerResponse);
-// a value that is "" or not a string, or stdout that is not a single JSON
-// object, wraps ErrInvalidResponse. The Result is returned in every case so
-// the caller can report the exit status and stderr tail.
-func InvokeLinker(ctx context.Context, t Target, in LinkerInput) (LinkerResponse, Result, error) {
-	stdin, err := json.Marshal(in)
-	if err != nil {
-		return LinkerResponse{}, Result{}, err
-	}
-	res, err := RunContext(ctx, t, stdin)
-	if err != nil {
-		return LinkerResponse{}, res, err
-	}
-	obj, err := decodeSingleObject(res.Stdout)
-	if err != nil {
-		return LinkerResponse{}, res, fmt.Errorf("ipc: linker %s: %w", t, err)
-	}
-	raw, present := obj["value"]
-	if !present || string(bytes.TrimSpace(raw)) == "null" {
-		return LinkerResponse{}, res, nil
-	}
-	var value string
-	if err := json.Unmarshal(raw, &value); err != nil || value == "" {
-		return LinkerResponse{}, res, fmt.Errorf("ipc: linker %s: %w: value must be a non-empty string", t, ErrInvalidResponse)
-	}
-	return LinkerResponse{Value: value}, res, nil
 }
 
 // InvokeImporter runs an Importer. Its stdout must be empty or one JSON

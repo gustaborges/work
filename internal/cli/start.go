@@ -25,12 +25,14 @@ import (
 	"github.com/gustaborges/work/internal/gitx"
 	"github.com/gustaborges/work/internal/locator"
 	"github.com/gustaborges/work/internal/pluginadmin"
+	"github.com/gustaborges/work/internal/pluginid"
 	"github.com/gustaborges/work/internal/present"
 	"github.com/gustaborges/work/internal/projection"
 	"github.com/gustaborges/work/internal/registry"
 	"github.com/gustaborges/work/internal/repoconfig"
+	"github.com/gustaborges/work/internal/repoconv"
 	"github.com/gustaborges/work/internal/repoidentity"
-	"github.com/gustaborges/work/internal/reporef"
+	"github.com/gustaborges/work/internal/reporesolve"
 	"github.com/gustaborges/work/internal/shellintegration"
 	"github.com/gustaborges/work/internal/starter"
 	"github.com/gustaborges/work/internal/work"
@@ -186,10 +188,9 @@ func runStart(cmd *cobra.Command, source string, f startFlags) error {
 		// resolveBase/resolveContribution and the interactive Mode step below.
 		starterBaseBranch string
 		starterStartModes []string
-		// starterMeta and starterLinks are the validated context the chosen
+		// starterResponse retains the validated unbound context the chosen
 		// Starter published; they seed the Work's first snapshot.
-		starterMeta  map[string]any
-		starterLinks map[string]string
+		starterResponse starter.Reference
 		// startMode is the resolved work.start_mode: left empty (create.Run
 		// defaults it to "new") when the Starter offered no start_modes, or
 		// set to the Mode step's answer otherwise (FR-021/FR-022).
@@ -237,93 +238,60 @@ func runStart(cmd *cobra.Command, source string, f startFlags) error {
 	// unmemoized present.Select interactively, or fails starter-ambiguous (36)
 	// non-interactively (ADR-0004, US4).
 	validatePath := func(ctx context.Context, s string) error {
+		starterResponse = starter.Reference{}
 		s = strings.TrimSpace(s)
 		if s == "" {
 			return errors.New("a path or name is required")
 		}
-		comp, outcome, merr := starter.Match(reg, s)
-		if merr != nil {
-			return present.Fatal(merr) // starter-not-matched: no input text fixes a missing fallback
-		}
-		if outcome.Ambiguous != nil {
-			// Non-interactively (or an explicit SOURCE with no TTY), a collision
-			// is always fatal — no selector opened, no Work created (FR-012's
-			// non-interactive clause, US4 AC4). Interactively, present.Select
-			// (the same standalone picker internal/cli/resume.go uses) resolves
-			// it before SOURCE's own validation continues; the choice is never
-			// memoized (FR-012, SC-006). This runs safely only for an
-			// argv-provided SOURCE, resolved eagerly before any present.Wizard
-			// is constructed — validatePath is also reused as the interactive
-			// path-prompt's own Validate, where a nested full-screen picker
-			// would conflict with the already-running wizard program.
-			if !interactive {
-				return present.Fatal(diag.Newf(diag.StarterAmbiguous,
-					"%d Starters matched this argument", len(outcome.Ambiguous)).
-					WithSummary("More than one Starter matched this argument.").
-					WithHint("Pick one interactively, or narrow the argument so only one Starter's pattern matches."))
-			}
-			if wizardActive {
-				if s != pickedFor || chosenStarter.Name == "" {
-					return fmt.Errorf("%d Starters match %q; run `work start %s` to choose one", len(outcome.Ambiguous), s, s)
+		res, err := reporesolve.Resolve(ctx, reporesolve.Deps{
+			Home: home, Registry: reg, Locator: locatorDeps,
+			Choose: func(ctx context.Context, colliding []registry.Component) (registry.Component, error) {
+				// Non-interactively (or an explicit SOURCE with no TTY) a
+				// collision is fatal. Interactively the selector runs only for
+				// an argv SOURCE, before the wizard opens: the path prompt
+				// reuses the choice already made for pickedFor. The choice is
+				// never memoized.
+				if !interactive {
+					return registry.Component{}, present.Fatal(diag.Newf(diag.StarterAmbiguous,
+						"%d Starters matched this argument", len(colliding)).
+						WithSummary("More than one Starter matched this argument.").
+						WithHint("Pick one interactively, or narrow the argument so only one Starter's pattern matches."))
 				}
-				comp = chosenStarter
-			} else {
-				chosen, serr := present.Select(ctx, pio, starterSelectSpec(outcome.Ambiguous))
-				if serr != nil {
-					return present.Fatal(serr) // Ctrl-C/Esc at the picker -> diag.Cancelled
+				if wizardActive {
+					if s != pickedFor || chosenStarter.Name == "" {
+						return registry.Component{}, fmt.Errorf("%d Starters match %q; run `work start %s` to choose one", len(colliding), s, s)
+					}
+					return chosenStarter, nil
 				}
-				comp = chosen
+				chosen, err := present.Select(ctx, pio, starterSelectSpec(colliding))
+				if err != nil {
+					return registry.Component{}, present.Fatal(err)
+				}
 				pickedFor = s
-			}
+				return chosen, nil
+			},
+		}, s)
+		if res.Starter.Name != "" {
+			chosenStarter = res.Starter
 		}
-		chosenStarter = comp
-
-		ref, err := starter.InvokeGuarded(ctx, home, comp, s)
 		if err != nil {
-			if retryable(err, diag.InvalidPath, diag.UnusableRepo) {
+			if _, fatal := present.IsFatal(err); fatal {
+				return err // already classified by Choose
+			}
+			var typed *diag.Error
+			switch {
+			case reporesolve.Retryable(err):
 				return err // shown in-frame; the user can correct it
+			case res.Starter.Name == "" && !errors.As(err, &typed):
+				return err // a collision the path prompt can explain
 			}
 			return present.Fatal(err)
 		}
-		if verr := starter.ValidateResponse(ref, reg.PluginNameOf(comp.Alias)); verr != nil {
-			return present.Fatal(verr)
-		}
-		starterBaseBranch = ref.BaseBranch
-		starterStartModes = ref.StartModes
-		starterMeta = ref.Meta
-		starterLinks = ref.Links
-
-		if ref.Path != "" {
-			normalized, verr := reporef.ValidatePath(ref.Path)
-			if verr != nil {
-				if retryable(verr, diag.InvalidPath, diag.UnusableRepo) {
-					return verr
-				}
-				return present.Fatal(verr)
-			}
-			repoPath = normalized
-			repoName = filepath.Base(normalized)
-			return nil
-		}
-
-		out, rerr := locator.Resolve(ctx, locatorDeps, locator.Reference{
-			GitFetchURLs: ref.GitFetchURLs,
-			Name:         ref.Name,
-			Query:        ref.Query,
-		})
-		if rerr != nil {
-			// no-repository-found is the one outcome the interactive step
-			// recovers from in-frame (research R5, R9); the other categories
-			// (no-eligible-locator, repository-candidate-invalid,
-			// locator-failed) are configuration/operational and terminal.
-			if retryable(rerr, diag.NoRepositoryFound) {
-				return rerr
-			}
-			return present.Fatal(rerr)
-		}
-		if out.Resolved != "" {
-			repoPath = out.Resolved
-			repoName = filepath.Base(out.Resolved)
+		starterBaseBranch = res.Reference.BaseBranch
+		starterStartModes = res.Reference.StartModes
+		starterResponse = res.Reference
+		if res.Path != "" {
+			repoPath, repoName = res.Path, res.Name
 			return nil
 		}
 		// Ambiguous outcome (>= 2 candidates): accept the step and stash the
@@ -332,7 +300,7 @@ func runStart(cmd *cobra.Command, source string, f startFlags) error {
 		// non-interactively (or an explicit-argv SOURCE with no TTY), the
 		// caller maps this to repository-ambiguous (30) with no selector
 		// opened (FR-011, FR-013, FR-033, research R9).
-		candidates = out.Candidates
+		candidates = res.Candidates
 		ambiguityPending = true
 		return nil
 	}
@@ -466,8 +434,8 @@ func runStart(cmd *cobra.Command, source string, f startFlags) error {
 		}
 		repoIdentityKey = id
 		if v, ok := convStore.Get(id); ok {
-			if _, available := reg.Effective().ConventionByName(v); available {
-				conventionValue = v
+			if repoconv.Available(v, reg) {
+				conventionValue = v.String()
 				return nil
 			}
 			if !interactive {
@@ -480,7 +448,7 @@ func runStart(cmd *cobra.Command, source string, f startFlags) error {
 		}
 		names := conventionNames(reg)
 		if len(names) == 0 {
-			return diag.New(diag.ConventionUnknown, "no branch convention is available; run `work plugin install --embedded` or install and enable a convention provider, then use `work convention set <name>`")
+			return diag.New(diag.ConventionUnknown, "no branch convention is available; add a plugin that offers a convention, or enable one, then use `work convention set <name>`")
 		}
 		if len(names) != 1 {
 			return nil
@@ -658,7 +626,7 @@ func runStart(cmd *cobra.Command, source string, f startFlags) error {
 			}
 			description := ""
 			if remembered, ok := convStore.Get(repoIdentityKey); ok {
-				description = "Remembered convention " + pluginadmin.SafeText(remembered) + " is unavailable. Choose an explicit replacement."
+				description = "Remembered convention " + pluginadmin.SafeText(remembered.String()) + " is unavailable. Choose an explicit replacement."
 			}
 			return present.SelectSpec[string]{
 				Title: "Convention", Description: description, Options: stringOptions(conventionNames(reg)),
@@ -851,9 +819,10 @@ func runStart(cmd *cobra.Command, source string, f startFlags) error {
 	}
 	if conventionValue != "" {
 		current, has := latest.Memory.Get(repoIdentityKey)
-		before, bok := snapshot.Registry.Effective().ConventionByName(conventionValue)
-		after, aok := latest.Registry.Effective().ConventionByName(conventionValue)
-		if !has || current != conventionValue || !bok || !aok || !reflect.DeepEqual(before, after) || !reflect.DeepEqual(conventionProviders(snapshot.Registry, conventionValue), conventionProviders(latest.Registry, conventionValue)) {
+		convRef, perr := pluginid.ParseRef(conventionValue)
+		bc, bp, bok := conventionFacts(snapshot.Registry, convRef)
+		ac, ap, aok := conventionFacts(latest.Registry, convRef)
+		if perr != nil || !has || current.String() != conventionValue || !bok || !aok || !reflect.DeepEqual(bc, ac) || !reflect.DeepEqual(bp, ap) || current.RegistrationID != ap.Provenance.RegistrationID {
 			return diag.New(diag.AdministrationConflict, "selected convention choice or provider changed; retry the command")
 		}
 	}
@@ -869,6 +838,7 @@ func runStart(cmd *cobra.Command, source string, f startFlags) error {
 			return err
 		}
 	}
+	effectiveContext := starter.Bind(starter.MergeMode(starterResponse, startMode), chosenStarter, reg)
 	res, err := create.Run(ctx, create.Params{
 		Home:            home,
 		SourceRepo:      repoPath,
@@ -882,8 +852,8 @@ func runStart(cmd *cobra.Command, source string, f startFlags) error {
 		Starter:         starterLogicalName(reg, chosenStarter),
 		StartMode:       startMode,
 
-		Meta:             starterMeta,
-		Links:            starterLinks,
+		Meta:             effectiveContext.Meta,
+		Links:            effectiveContext.Links,
 		StarterComponent: chosenStarter.QualifiedName(),
 	})
 	if err != nil {
@@ -1088,19 +1058,18 @@ func starterLogicalName(reg *registry.Registry, c registry.Component) string {
 		}
 	}
 	if count > 1 {
-		return c.Alias + "/" + c.Name
+		return c.QualifiedName()
 	}
 	return c.Name
 }
 
-// conventionNames returns the enabled branch-convention catalog's names, in
-// registration order (the reference package's "freeform" first, then every
-// plugin-declared convention in install order).
+// conventionNames returns the enabled branch-convention catalog's qualified
+// references, in registration order.
 func conventionNames(reg *registry.Registry) []string {
 	convs := reg.Effective().ListConventions()
 	names := make([]string, len(convs))
 	for i, c := range convs {
-		names[i] = c.Name
+		names[i] = c.Ref().String()
 	}
 	return names
 }
@@ -1144,12 +1113,12 @@ func candidateSelectSpec(candidates []locator.Candidate) present.SelectSpec[loca
 func starterSelectSpec(candidates []registry.Component) present.SelectSpec[registry.Component] {
 	opts := make([]present.Option[registry.Component], len(candidates))
 	for i, c := range candidates {
-		opts[i] = present.Option[registry.Component]{Value: c, Primary: c.Alias + "/" + c.Name}
+		opts[i] = present.Option[registry.Component]{Value: c, Primary: c.QualifiedName()}
 	}
 	return present.SelectSpec[registry.Component]{
 		Title:   "Starter",
 		Options: opts,
-		Receipt: func(o present.Option[registry.Component]) string { return o.Value.Alias + "/" + o.Value.Name },
+		Receipt: func(o present.Option[registry.Component]) string { return o.Value.QualifiedName() },
 	}
 }
 

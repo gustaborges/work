@@ -137,13 +137,14 @@ print (FR-014).
 
 | Token | Role | Colour-off behaviour |
 |---|---|---|
-| `Primary` `#11A8CD` / light `#087C99` | titles, focused option, active group, brand start | bold only |
-| `Secondary` `#8B7CF6` / light `#5D4CC9` | key hints, brand end | plain |
+| `Primary` `#11A8CD` / light `#087C99` | titles, focus markers, active group, brand start | plain |
+| `Secondary` `#8B7CF6` / light `#5D4CC9` | secondary emphasis, brand end | plain |
 | `Success` `#2DBE8C` / light `#167A5B` | `✔` mark | glyph only |
 | `Warning` `#D9A521` / light `#8A6D1A` | non-fatal notices | text only |
 | `Danger` `#FF5C7A` / light `#B4233F` | `✘`, validation, destructive emphasis | glyph/text only |
 | `Muted` (adaptive gray) | descriptions, secondary metadata, scroll line | plain |
-| `Text` (terminal foreground) | body | plain |
+| `Text` (terminal foreground) | body, footer keys, bold focused names | plain |
+| `Focus` `#262F33` / light `#E1ECEF` | quiet focused-row background on ANSI256+ | none |
 
 Capability model (`theme/capability.go`, evaluated once from the UI writer):
 

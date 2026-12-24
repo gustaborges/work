@@ -121,7 +121,7 @@ func (m *sessionModel) View() tea.View {
 	if !m.waiting && m.last.Content != "" {
 		return m.last
 	}
-	v := m.clamp(m.rule() + "\n\nWorking…\n\nctrl+c cancel")
+	v := m.clamp(strings.Join(append([]string{"Working…"}, m.footer([]keyHint{{key: "ctrl+c", label: "cancel"}})...), "\n"))
 	v.AltScreen = true
 	return v
 }

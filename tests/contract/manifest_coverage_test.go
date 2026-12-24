@@ -1,7 +1,9 @@
 package contract
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,9 +12,9 @@ import (
 	"testing"
 
 	"github.com/gustaborges/work/internal/diag"
+	"github.com/gustaborges/work/internal/marketplace"
 	"github.com/gustaborges/work/internal/plugin"
 	"github.com/gustaborges/work/internal/plugininstall"
-	"github.com/gustaborges/work/internal/registry"
 	"github.com/gustaborges/work/internal/semconv"
 	fixtures "github.com/gustaborges/work/tests/fixtures/plugins"
 )
@@ -23,26 +25,37 @@ func repoFile(t *testing.T, rel ...string) string {
 	return filepath.Join(append([]string{filepath.Dir(thisFile), "..", ".."}, rel...)...)
 }
 
-// definedPublicKeys reads the keys of the §5 table of the published Semantic
-// Conventions: rows shaped "| `key` | section | … |".
+// definedPublicKeys reads the published Semantic Conventions: the §5 table of
+// version 1, plus what version 1.1 adds, minus what it removes.
 func definedPublicKeys(t *testing.T) map[string]bool {
 	t.Helper()
-	data, err := os.ReadFile(repoFile(t, "specs", "006-automatic-start-context", "contracts", "semantic-conventions.md"))
-	if err != nil {
-		t.Fatal(err)
+	read := func(spec, from, to string) string {
+		data, err := os.ReadFile(repoFile(t, "specs", spec, "contracts", "semantic-conventions.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, section, ok := strings.Cut(string(data), from)
+		if !ok {
+			t.Fatalf("%s semantic-conventions.md has no %q", spec, from)
+		}
+		section, _, _ = strings.Cut(section, to)
+		return section
 	}
-	_, section, ok := strings.Cut(string(data), "## 5.")
-	if !ok {
-		t.Fatal("semantic-conventions.md has no §5")
-	}
-	section, _, _ = strings.Cut(section, "## 6.")
 	row := regexp.MustCompile("(?m)^\\| `([^`]+)` \\|")
 	keys := map[string]bool{}
-	for _, m := range row.FindAllStringSubmatch(section, -1) {
-		keys[m[1]] = true
+	for _, section := range []string{
+		read("006-automatic-start-context", "## 5.", "## 6."),
+		read("011-link-descriptions", "## Added public keys", "## Removed"),
+	} {
+		for _, m := range row.FindAllStringSubmatch(section, -1) {
+			keys[m[1]] = true
+		}
+	}
+	for _, m := range regexp.MustCompile("`(github\\.[a-z_.]+)`").FindAllStringSubmatch(read("011-link-descriptions", "## Removed", "replaced by"), -1) {
+		delete(keys, m[1])
 	}
 	if len(keys) == 0 {
-		t.Fatal("no keys parsed from §5")
+		t.Fatal("no keys parsed from the conventions")
 	}
 	return keys
 }
@@ -93,8 +106,8 @@ func TestEveryPublicKeyInShippedFixturesIsDefined(t *testing.T) {
 		}
 	}
 	// The context-suite Starter publishes these; they are literals in its source.
-	note("github.pull_request", "context-suite starter")
-	note("github.pull_request.number", "context-suite starter")
+	note("scm.pull_request", "context-suite starter")
+	note("scm.pull_request.number", "context-suite starter")
 
 	for key, where := range used {
 		if !defined[key] {
@@ -118,6 +131,8 @@ func TestEveryManifestRuleHasAViolatingFixture(t *testing.T) {
 		{"M5 linker key ownership", "invalid-key-owner"},
 		{"M6 manual display_name", "invalid-manual"},
 		{"unknown fields inside on/manual/discover", "invalid-unknown-field"},
+		{"M8 describe pattern compiles", "invalid-describe"},
+		{"M9 refresh:requested is a discovery event only", "invalid-refresh-event"},
 	}
 	for _, r := range rules {
 		t.Run(r.rule, func(t *testing.T) {
@@ -128,16 +143,35 @@ func TestEveryManifestRuleHasAViolatingFixture(t *testing.T) {
 			if _, err := plugin.Parse(raw); err == nil {
 				t.Fatalf("%s parsed; it must violate %q", r.fixture, r.rule)
 			}
-			// Through the install pipeline the same refusal is plugin-invalid (31).
-			_, err = plugininstall.Install(t.TempDir(), &registry.Registry{}, fixtures.Prepare(t, r.fixture), plugininstall.Options{})
-			if diag.Token(err) != diag.PluginInvalid.Token {
-				t.Errorf("install token = %q, want %q (%v)", diag.Token(err), diag.PluginInvalid.Token, err)
+			// Marketplace discovery rejects the same manifest for the whole offer.
+			dir := fixtures.Prepare(t, r.fixture)
+			catalog := `{"schema":1,"name":"m","plugins":[{"name":"x","path":"plugins/x"}]}`
+			root := t.TempDir()
+			if err := os.WriteFile(filepath.Join(root, "marketplace.json"), []byte(catalog), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Join(root, "plugins"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.CopyFS(filepath.Join(root, "plugins", "x"), os.DirFS(dir)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := marketplace.CaptureLocal(context.Background(), root, filepath.Join(t.TempDir(), "stage"), marketplace.CaptureOptions{}); !errors.Is(err, marketplace.ErrInvalid) {
+				t.Errorf("discovery error = %v, want ErrInvalid", err)
 			}
 		})
 	}
 
 	t.Run("runtime not on PATH", func(t *testing.T) {
-		_, err := plugininstall.Install(t.TempDir(), &registry.Registry{}, fixtures.Prepare(t, "invalid-runtime"), plugininstall.Options{})
+		raw, rerr := os.ReadFile(filepath.Join(fixtures.Prepare(t, "invalid-runtime"), "plugin.json"))
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		m, perr := plugin.Parse(raw)
+		if perr != nil {
+			t.Fatalf("invalid-runtime must be a valid manifest: %v", perr)
+		}
+		err := plugininstall.PreflightRuntimes(m)
 		if diag.Token(err) != diag.PluginInstallFailed.Token {
 			t.Errorf("token = %q, want %q (%v)", diag.Token(err), diag.PluginInstallFailed.Token, err)
 		}
@@ -145,7 +179,7 @@ func TestEveryManifestRuleHasAViolatingFixture(t *testing.T) {
 
 	t.Run("M7 automatic without on is accepted", func(t *testing.T) {
 		const manifest = `{"name":"m7","version":"1","components":[
-			{"name":"l","role":"linker","key":"github.pull_request","entrypoint":"l","discover":{"automatic":true}}],
+			{"name":"l","role":"linker","key":"scm.pull_request","entrypoint":"l","discover":{"automatic":true}}],
 			"conventions":[]}`
 		if _, err := plugin.Parse([]byte(manifest)); err != nil {
 			t.Errorf("Parse: %v", err)

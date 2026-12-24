@@ -70,23 +70,23 @@ func TestF5RoadmapJourney(t *testing.T) {
 	ws := contextSuiteWorkspace(t, bin, env, homeDir, workHome)
 
 	// Steps 1-4 in one start: the Starter publishes metadata and a link, the
-	// Linker discovers a value the core upserts, the first Importer consumes it
+	// known link suppresses discovery, the first Importer consumes it
 	// through staging, the second collides and contributes nothing.
 	a := runContextStart(t, bin, env, ws, "journey",
 		"starter-context,linker-value,linker2-none,importer-ok,importer2-collide")
 
 	snap := readSnapshot(t, filepath.Join(a.dir, "work-state.json"))
-	if snap.Meta["github.pull_request.number"] != float64(212) {
+	if snap.Meta["scm.pull_request.number"] != float64(212) {
 		t.Errorf("step 1: Starter metadata missing from the first snapshot: %v", snap.Meta)
 	}
-	if got := snap.Links["github.pull_request"]; got != "https://example.test/pr/212-from-linker" {
-		t.Errorf("step 2: the Linker's value was not upserted over the Starter's: %q", got)
+	if got := snap.Links["scm.pull_request"]; got != "https://example.test/pr/212" {
+		t.Errorf("step 2: the Starter link was not preserved: %q", got)
 	}
 	prov := provenanceOf(t, workHome, a.workID)
-	if p := prov["meta/github.pull_request.number"]; p.SourceComponent != "context-suite/starter" || p.SourceOperation != "start" {
+	if p := prov["meta/scm.pull_request.number"]; p.SourceComponent != "context-suite@suite/starter" || p.SourceOperation != "start" {
 		t.Errorf("step 1: metadata provenance = %+v", p)
 	}
-	if p := prov["links/github.pull_request"]; p.SourceComponent != "context-suite/linker" || p.SourceOperation != "discover" {
+	if p := prov["links/scm.pull_request"]; p.SourceComponent != "context-suite@suite/starter" || p.SourceOperation != "start" {
 		t.Errorf("step 2: link provenance = %+v", p)
 	}
 
@@ -97,7 +97,7 @@ func TestF5RoadmapJourney(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(a.dir, "worktree", "notes")); !os.IsNotExist(err) {
 		t.Errorf("step 3: output leaked into the worktree: %v", err)
 	}
-	if !strings.Contains(a.stderr, `warning: extension-output-refused: context-suite/importer2 (import)`) ||
+	if !strings.Contains(a.stderr, `warning: extension-output-refused: context-suite@suite/importer2 (import)`) ||
 		!strings.Contains(a.stderr, `"notes/context.md"`) {
 		t.Errorf("step 4: the colliding Importer was not refused:\n%s", a.stderr)
 	}
@@ -108,7 +108,7 @@ func TestF5RoadmapJourney(t *testing.T) {
 	// Step 5: an automatic extension fails; the start still ends with a
 	// warning, a usable Work and exit 0 (runContextStart fails on non-zero).
 	b := runContextStart(t, bin, env, ws, "failing", "linker-exit1,linker2-none,importer-empty,importer2-empty")
-	if !strings.Contains(b.stderr, "warning: extension-failed: context-suite/linker (discover)") {
+	if !strings.Contains(b.stderr, "warning: extension-failed: context-suite@suite/linker (discover)") {
 		t.Errorf("step 5: no warning for the failed extension:\n%s", b.stderr)
 	}
 	if _, err := os.Stat(filepath.Join(b.dir, "worktree")); err != nil {
@@ -132,7 +132,7 @@ func TestExternalPackageJourney(t *testing.T) {
 		t.Fatalf("unexpected warning:\n%s", r.stderr)
 	}
 	snap := readSnapshot(t, filepath.Join(r.dir, "work-state.json"))
-	if snap.Meta["github.pull_request.number"] != float64(212) || snap.Links["github.pull_request"] == "" {
+	if snap.Meta["scm.pull_request.number"] != float64(212) || snap.Links["scm.pull_request"] == "" {
 		t.Errorf("snapshot lacks the package's context: meta=%v links=%v", snap.Meta, snap.Links)
 	}
 	for _, rel := range []string{"notes/context.md", "notes/importer2.md"} {

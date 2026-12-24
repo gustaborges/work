@@ -1,0 +1,13 @@
+# Quickstart — Validation after implementation
+
+Use temporary WORK_HOME and fixture repository clones, fake gh on PATH, and fixture marketplaces. Never modify actual user configuration during automated checks.
+
+1. `make seed`; `go test ./internal/... ./seed/... ./ai-skills/...`; `go test ./tests/contract ./tests/integration`. Run existing platform CI build/seed-all/lint checks.
+2. Start local Work with gh absent, fresh home, no network. Setup installs no tracker provider; `work backlog` says how to get one. Verify reference locator policy and rollback.
+3. `work backlog <path>`, then name and Git endpoint with two clones. Select correct clone, open view, select an item; verify normal URL Starter collision/confirmation/context. Cancel all pre-confirmation stages and compare Work records and branches. Repeat no argument inside/outside repository.
+4. Fixture providers: discover two applicable and one unavailable, use limit 2 across three pages, duplicate IDs, failed retry, empty progressing page, cyclic cursor, remote and loaded-page searches, delayed response across view change. Assert first-seen order and retained focus.
+5. `work repository backlog provider list --repository <path> --json`; `work repository backlog view list --repository <path> --json`; `work repository backlog item list <provider/view> --repository <path> --limit 2 --json`. Continue with returned cursor, change search and assert stale cursor rejection. Snapshot domain state before/after reads, verify blank home read does not bootstrap.
+6. Create JSON query files and exercise provider set, view add/override/hide/show/order/prefer/remove/reset using contract commands. Reopen another clone; test invalid schema and stale concurrent write, disable/update/remove/re-register provider, observe dormant records and no rebinding. Reset with --yes restores defaults.
+7. Run backlog PTY and presentation tests at terminal profiles/sizes in TUI contract, including delayed requests while navigating, editing and Esc, no ANSI when disabled, footer visibility, restored alternate buffer.
+8. After role changes run `go generate ./ai-skills/...`, inspect diffs and validate prose/templates and real parser/IPC fixtures; explicitly `make skill-lock`, run verification and ensure verified files are untouched.
+9. In sibling marketplace worktree run `python3 -m unittest discover -s tests` after adding provider tests, validate manifest and install using feature core, For real smoke use authenticated gh and a recognized repository, open/assigned/unassigned views, search/page, select issue and cancel, then explicitly confirm one test Work when authorized in a disposable repo. Record real outcomes and environment. Missing gh/auth access leaves smoke pending.

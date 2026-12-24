@@ -172,7 +172,7 @@ A repository already has a remembered branch convention from an earlier fork-mod
 - **FR-027**: Users MUST be able to inspect (`work convention show`) and change (`work convention set <convention>`) the remembered convention for the repository associated with the current clone, and this MUST work identically from any clone of that repository.
 - **FR-028**: `work convention show` MUST be read-only and MUST NOT alter the persisted choice, recent access, or any other state.
 - **FR-029**: `work convention set <convention>` MUST reject a convention name that is not currently enabled, persisting nothing.
-- **FR-030**: In an interactive terminal, `work convention` with no subcommand MUST open a hub presenting the current repository's remembered convention and an action to change it, and MUST reveal the equivalent direct command after that action; in a non-interactive context, it MUST NOT attempt to open that hub.
+- **FR-030**: In an interactive terminal within a valid enclosing Work, `work convention` with no subcommand MUST open a hub presenting the current repository's remembered convention and an action to change it, and MUST reveal the equivalent direct command after that action; in a non-interactive context, it MUST NOT attempt to open that hub.
 
 **Determinism and contract preservation**
 

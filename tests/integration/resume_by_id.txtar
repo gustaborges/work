@@ -21,8 +21,8 @@ stdout '^work: resumed [0-9A-HJKMNP-TV-Z]{26}$'
 stdout 'work: path .*ws.in-progress.src_alpha.worktree'
 ! stdout 'Resume a Work'
 
-# The snapshot is schema 3 and alpha is now the most recently accessed.
-grep '"schema": 3' $WS/in-progress/src_alpha/work-state.json
+# The snapshot is schema 4 and alpha is now the most recently accessed.
+grep '"schema": 4' $WS/in-progress/src_alpha/work-state.json
 activeorder alpha charlie bravo
 
 # Snapshot and projection agree on the new time (verify compares them).
@@ -32,3 +32,13 @@ verifycoherent
 work resume $ID_ALPHA
 activeorder alpha charlie bravo
 verifycoherent
+
+# A path inside the Work names it too; one that is not is an unknown target.
+work resume $WS/in-progress/src_bravo/worktree
+stdout 'work: path .*ws.in-progress.src_bravo.worktree'
+cd $WS/in-progress/src_charlie
+work resume .
+stdout 'work: path .*ws.in-progress.src_charlie.worktree'
+cd $WORK
+! work resume $WORK/src
+stderr '^error: target-not-found: no Work has that id'

@@ -44,7 +44,7 @@ func main() {
 		}
 		_ = cmd.Process.Release()
 	case "sized", "continuous", "sized-fail":
-		fmt.Fprint(os.Stdout, `{"value":"ok"}`)
+		fmt.Fprint(os.Stdout, `{"items":[{"id":"1","value":"ok"}]}`)
 		n, _ := strconv.Atoi(os.Getenv("ECHO_BYTES"))
 		chunk := strings.Repeat(" ", 32<<10)
 		for n > 0 || os.Getenv("ECHO_MODE") == "continuous" {

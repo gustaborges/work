@@ -9,6 +9,7 @@ import (
 	"github.com/gustaborges/work/internal/registry"
 	"github.com/gustaborges/work/internal/staging"
 	"github.com/gustaborges/work/internal/work"
+	"github.com/gustaborges/work/tests/fixtures/installfx"
 	"os"
 	"path/filepath"
 	"testing"
@@ -124,20 +125,20 @@ func TestImportLateCancellationIsCommittedSuccess(t *testing.T) {
 
 func TestImportRevalidatesInputsImmediatelyBeforeInvocation(t *testing.T) {
 	p := importParams(t)
-	p.Component.Inputs = []string{"link:github.pull_request"}
+	p.Component.Inputs = []string{"link:scm.pull_request"}
 	c := p.Component
 	p.Reload = func() (*registry.Registry, error) {
-		return &registry.Registry{Components: []registry.Component{c}}, nil
+		return installfx.Reg(nil, c), nil
 	}
 	st, err := work.Read(p.Expected.SnapshotPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	st.Links["github.pull_request"] = "newer reference"
+	st.Links["scm.pull_request"] = "newer reference"
 	work.Write(p.Expected.SnapshotPath, st)
 	invoke := p.invoke
 	p.invoke = func(ctx context.Context, target ipc.Target, in ipc.ImporterInput) (ipc.Result, error) {
-		if in.Inputs["github.pull_request"] != "newer reference" {
+		if in.Inputs["scm.pull_request"] != "newer reference" {
 			t.Fatal(in.Inputs)
 		}
 		return invoke(ctx, target, in)

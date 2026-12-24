@@ -175,3 +175,15 @@ func TestRunErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestGitEndpointsBecomeFetchURLs(t *testing.T) {
+	for _, arg := range []string{"https://github.com/acme/app.git", "ssh://git@example.test/acme/app", "git@github.com:acme/app.git"} {
+		var out strings.Builder
+		if err := run(strings.NewReader(`{"arg":"`+arg+`"}`), &out); err != nil {
+			t.Fatal(err)
+		}
+		if want := `{"repository":{"git_fetch_urls":["` + arg + `"]}}`; strings.TrimSpace(out.String()) != want {
+			t.Errorf("%s: %s", arg, out.String())
+		}
+	}
+}

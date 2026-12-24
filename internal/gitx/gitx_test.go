@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func git(t *testing.T, dir string, args ...string) string {
@@ -234,6 +235,53 @@ func TestIsDirty(t *testing.T) {
 	}
 	if dirty, err := w.IsDirty(); err != nil || !dirty {
 		t.Errorf("tracked-modified: IsDirty = %v, %v; want true, nil", dirty, err)
+	}
+}
+
+func TestIsDirtyReadOnlyLeavesTheIndexAlone(t *testing.T) {
+	repo := newRepo(t)
+	wt := filepath.Join(t.TempDir(), "worktree")
+	if err := Open(repo).WorktreeAdd(wt, "feature/readonly", "main"); err != nil {
+		t.Fatalf("WorktreeAdd: %v", err)
+	}
+	file := filepath.Join(wt, "tracked.txt")
+	if err := os.WriteFile(file, []byte("same"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, wt, "add", "tracked.txt")
+	git(t, wt, "commit", "-q", "-m", "add tracked")
+	// Same content, different timestamp: `git status` refreshes the stale stat
+	// data in the index and writes it back.
+	later := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(file, later, later); err != nil {
+		t.Fatal(err)
+	}
+	index := filepath.Join(strings.TrimSpace(git(t, wt, "rev-parse", "--absolute-git-dir")), "index")
+	before, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if dirty, err := Open(wt).IsDirtyReadOnly(); err != nil || dirty {
+		t.Fatalf("IsDirtyReadOnly = %v, %v; want false, nil", dirty, err)
+	}
+	if after, _ := os.ReadFile(index); string(after) != string(before) {
+		t.Fatal("IsDirtyReadOnly rewrote the index")
+	}
+
+	if err := os.WriteFile(filepath.Join(wt, "scratch.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if dirty, err := Open(wt).IsDirtyReadOnly(); err != nil || !dirty {
+		t.Fatalf("untracked file: IsDirtyReadOnly = %v, %v; want true, nil", dirty, err)
+	}
+
+	// Without this, the assertion above could pass for the wrong reason.
+	if _, err := Open(wt).IsDirty(); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.ReadFile(index); string(after) == string(before) {
+		t.Fatal("plain IsDirty left the index untouched, so the scenario does not exercise the refresh")
 	}
 }
 

@@ -1,5 +1,8 @@
 # Contract: `work link` (F6)
 
+> The interactive wording, value receipt and success line below were replaced by spec 011
+> (FR-030): `work: linked <display name> <value>`.
+
 Authority: spec FR-007–FR-017, FR-026–FR-031; PRD FR-31–FR-35; ADD §9, §11–§12.
 
 ## Grammar

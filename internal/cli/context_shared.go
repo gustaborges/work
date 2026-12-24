@@ -8,7 +8,7 @@ import (
 	"github.com/gustaborges/work/internal/config"
 	"github.com/gustaborges/work/internal/diag"
 	"github.com/gustaborges/work/internal/extension"
-	"github.com/gustaborges/work/internal/plugin"
+	"github.com/gustaborges/work/internal/pluginadmin"
 	"github.com/gustaborges/work/internal/present"
 	"github.com/gustaborges/work/internal/projection"
 	"github.com/gustaborges/work/internal/reconcile"
@@ -58,7 +58,20 @@ func resolveContext(ctx context.Context, target string) (workcontext.Context, er
 	if err != nil {
 		return workcontext.Context{}, err
 	}
-	return workcontext.ByID(ctx, cfg.Workspace, target, func(ctx context.Context, id string) string { return projection.LookupPathHint(ctx, home.DBFile(), id) })
+	c, err := workcontext.ByID(ctx, cfg.Workspace, target, func(ctx context.Context, id string) string { return projection.LookupPathHint(ctx, home.DBFile(), id) })
+	if diag.ExitCode(err) != diag.TargetNotFound.Code {
+		return c, err
+	}
+	// Not an id: it may be a path inside a Work. A path that is not keeps the
+	// outcome of an unknown id.
+	if _, serr := os.Stat(target); serr != nil {
+		return c, err
+	}
+	at, perr := workcontext.Current(target)
+	if diag.ExitCode(perr) == diag.TargetNotFound.Code {
+		return c, err
+	}
+	return at, perr
 }
 
 // requireActiveContext captures the real directory and identity once. Later
@@ -103,23 +116,32 @@ func recordContextLink(home workhome.Home, c workcontext.Context, entry projecti
 	return db.UpsertWithProvenance(reconcile.SnapshotRow(c.State, c.WorkDir), []projection.Provenance{entry})
 }
 
-// noManualCandidates distinguishes unavailable providers from missing data,
+// noManualCandidates reports that nothing installed offers the manual role,
 // before any selector is opened.
-func noManualCandidates(reg *registry.Registry, role string) error {
-	for _, c := range reg.Effective().Extensions(role) {
-		if c.Manual != nil && role == plugin.RoleImporter {
-			return diag.New(diag.NoEligibleComponent, "no manual Importer has its required inputs; use `work link LINKER VALUE` to associate required links, or supply the provider's declared metadata").WithHint("Check the installed provider's required input declarations before retrying.")
-		}
-	}
+func noManualCandidates(role string) error {
 	return diag.Newf(diag.NoEligibleComponent, "no manual %s is available; install or enable a package declaring a manual %s", role, role).WithHint("Inspect installed packages with `work plugin list`.")
 }
 
-// manualOptions keeps qualified identities in the primary visible column.
+// linkName is what a Linker links, in the user's words.
+func linkName(c registry.Component) string {
+	if c.Manual == nil || c.Manual.DisplayName == "" {
+		return c.QualifiedName()
+	}
+	return pluginadmin.SafeText(c.Manual.DisplayName)
+}
+
+// manualOptions leads with what can be linked. The Linker's qualified name
+// follows, telling apart two plugins that offer the same link.
 func manualOptions(choices []extension.Decision) []present.Option[registry.Component] {
 	options := make([]present.Option[registry.Component], len(choices))
 	for i, d := range choices {
 		c := d.Component
-		options[i] = present.Option[registry.Component]{Value: c, Primary: c.QualifiedName(), Secondary: c.Manual.DisplayName + " — " + c.Manual.Description}
+		detail := c.QualifiedName()
+		if c.Manual.Description != "" {
+			// The name leads: a narrow row is truncated from the right.
+			detail += " · " + pluginadmin.SafeText(c.Manual.Description)
+		}
+		options[i] = present.Option[registry.Component]{Value: c, Primary: linkName(c), Secondary: detail}
 	}
 	return options
 }

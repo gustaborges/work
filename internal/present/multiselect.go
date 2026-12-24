@@ -65,15 +65,36 @@ func (m *multiSelectModel[T]) refilter() {
 }
 
 func (m multiSelectModel[T]) rows() int {
-	reserved := 3
+	head, foot := m.listChrome()
+	first, end, _ := listWindow(optionHeights(m.spec.Options, m.visible), m.cursor, m.offset, max(1, m.h-len(head)-len(foot)), m.entryGap(m.twoLine))
+	return max(1, end-first)
+}
+
+func (m multiSelectModel[T]) listChrome() ([]string, []string) {
+	head := []string{m.th.Primary.Render(TruncTail(m.spec.Title, m.w))}
+
+	hints := []keyHint{{key: "↑/↓", label: "move"}, {key: "space", label: "toggle"}, {key: "enter", label: "continue"}}
+	if m.filtering {
+		head = append(head, m.th.Text.Render("/ "+TruncTail(m.filter, max(1, m.w-3))+"█"))
+		hints = append(hints, keyHint{key: "esc", label: "clear filter"}, keyHint{key: "ctrl+c", label: "cancel"})
+	} else {
+		if m.spec.Filterable {
+			hints = append(hints, keyHint{key: "/", label: "filter"})
+		}
+		hints = append(hints, keyHint{key: "q/esc", label: "quit"})
+	}
+	foot := m.footer(hints)
 	if m.spec.Description != "" {
-		reserved += lineCount(Wrap(m.spec.Description, m.w))
+		desc := strings.Split(m.th.Muted.Render(Wrap(m.spec.Description, m.w)), "\n")
+		entryHeight := 1
+		if m.twoLine {
+			entryHeight = 2
+		}
+		desc = desc[:min(len(desc), max(0, m.h-len(head)-len(foot)-entryHeight-1))]
+		rest := append(desc, head[1:]...)
+		head = append(head[:1:1], rest...)
 	}
-	per := 1
-	if m.twoLine {
-		per = 2
-	}
-	return max((Budget{Height: m.h, Reserved: reserved}).VisibleRows()/per, 1)
+	return head, foot
 }
 
 func (m multiSelectModel[T]) checkedIndices() []int {
@@ -249,57 +270,42 @@ func (m multiSelectModel[T]) picked() []T {
 
 func (m multiSelectModel[T]) body(width, height int) string {
 	m.w, m.h = width, height
-	switch m.state {
-	case listCompleted, listCancelled:
+	if m.state == listCompleted || m.state == listCancelled {
 		return ""
-	case listConfirming:
+	}
+	if m.state == listConfirming {
 		return m.confirmView()
 	}
-
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n", m.th.Primary.Render(m.spec.Title))
-	if m.spec.Description != "" {
-		fmt.Fprintf(&b, "%s\n", m.th.Muted.Render(Wrap(m.spec.Description, m.w)))
+	head, foot := m.listChrome()
+	available := max(1, m.h-len(head)-len(foot))
+	gap := m.entryGap(m.twoLine)
+	first, end, scrolling := listWindow(optionHeights(m.spec.Options, m.visible), m.cursor, m.offset, available, gap)
+	out := head
+	if len(m.visible) == 0 {
+		out = append(out, m.th.Muted.Render("  no match"))
 	}
-
-	rows := m.rows()
-	end := min(m.offset+rows, len(m.visible))
-	for i := m.offset; i < end; i++ {
+	for i := first; i < end; i++ {
+		if i > first && gap > 0 {
+			out = append(out, "")
+		}
 		idx := m.visible[i]
 		opt := m.spec.Options[idx]
-		spec := RowSpec{
-			Width: m.w, Focused: i == m.cursor,
-			Checkable: true, Checked: m.checked[idx],
-			Primary: opt.Primary, Secondary: opt.Secondary,
-		}
-		writeRow(&b, m.th, Row(spec), i == m.cursor)
+		out = append(out, m.optionRow(RowSpec{Width: m.w, Focused: i == m.cursor, Primary: opt.Primary, Secondary: opt.Secondary, Checkable: true, Checked: m.checked[idx]})...)
 	}
-
-	if len(m.visible) > rows {
-		fmt.Fprintf(&b, "%s\n", m.th.Muted.Render(fmt.Sprintf("  %d–%d of %d", m.offset+1, end, len(m.visible))))
-	} else {
-		b.WriteString("\n")
+	if scrolling {
+		out = append(out, m.th.Muted.Render(fmt.Sprintf("  %d–%d of %d", first+1, end, len(m.visible))))
 	}
-
-	if m.filtering {
-		fmt.Fprintf(&b, "%s%s", m.th.Secondary.Render("/"), m.filter)
-	} else {
-		h := "space toggle · ↑/↓ move · enter continue · q quit"
-		if m.spec.Filterable {
-			h = "space toggle · ↑/↓ move · / filter · enter continue · q quit"
-		}
-		b.WriteString(m.th.Muted.Render(h))
-	}
-	return b.String()
+	return strings.Join(append(out, foot...), "\n")
 }
 
 func (m multiSelectModel[T]) confirmView() string {
 	c := m.spec.Confirm
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n", m.th.Primary.Render(c.Title))
+	head := m.header(c.Title, "")
+	content := []string{}
 	for _, idx := range m.checkedIndices() {
-		fmt.Fprintf(&b, "  %s\n", m.spec.Options[idx].Primary)
+		content = append(content, "  "+TruncTail(m.spec.Options[idx].Primary, max(1, m.w-2)))
 	}
+
 	impact := c.Impact
 	if m.spec.ConfirmImpact != nil {
 		picked := make([]Option[T], 0, len(m.checkedIndices()))
@@ -309,10 +315,11 @@ func (m multiSelectModel[T]) confirmView() string {
 		impact = m.spec.ConfirmImpact(picked)
 	}
 	if impact != "" {
-		fmt.Fprintf(&b, "\n%s\n", impact)
+		content = append(content, strings.Split(Wrap(impact, m.w), "\n")...)
 	}
-	fmt.Fprintf(&b, "\n%s", m.th.Muted.Render("enter confirm · esc back · ctrl+c cancel"))
-	return b.String()
+	foot := m.footer([]keyHint{{key: "enter", label: "confirm"}, {key: "esc", label: "back"}, {key: "ctrl+c", label: "cancel"}})
+	content = content[:min(len(content), max(0, m.h-len(head)-len(foot)))]
+	return strings.Join(append(append(head, content...), foot...), "\n")
 }
 
 // MultiSelect runs a multi-choice step and returns the checked options' Values

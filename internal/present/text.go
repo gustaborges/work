@@ -31,8 +31,12 @@ func (m textModel) withFrame(f baseFrame) stepModel { m.baseFrame = f; return m 
 func (m textModel) lines() []string {
 	return strings.Split(ansi.Wrap(strings.TrimSpace(m.spec.Content), max(m.w, 1), ""), "\n")
 }
-func (m textModel) help() string  { return Wrap("↑/↓ scroll · enter Back · q quit", max(m.w, 1)) }
-func (m textModel) rows() int     { return max(m.h-3-lineCount(m.help()), 1) }
+func (m textModel) help() string {
+	return strings.Join(m.footer([]keyHint{{key: "↑/↓", label: "scroll"}, {key: "enter", label: "Back"}, {key: "q/esc", label: "quit"}}), "\n")
+}
+func (m textModel) rows() int {
+	return max(1, m.h-len(m.header(m.spec.Title, ""))-1-lineCount(m.help()))
+}
 func (m *textModel) clampOffset() { m.offset = max(0, min(m.offset, len(m.lines())-m.rows())) }
 func (m textModel) Update(msg tea.Msg) (stepModel, tea.Cmd) {
 	if m.absorb(msg) {
@@ -70,11 +74,11 @@ func (m textModel) body(width, height int) string {
 	lines := m.lines()
 	end := min(m.offset+m.rows(), len(lines))
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\n", m.th.Primary.Render(m.spec.Title))
+	b.WriteString(strings.Join(m.header(m.spec.Title, ""), "\n") + "\n")
 	b.WriteString(strings.Join(lines[m.offset:end], "\n"))
 	b.WriteByte('\n')
 	fmt.Fprintf(&b, "%s\n", m.th.Muted.Render(fmt.Sprintf("%d–%d of %d", m.offset+1, end, len(lines))))
-	b.WriteString(m.th.Muted.Render(m.help()))
+	b.WriteString(m.help())
 	return b.String()
 }
 func (m textModel) status() stepStatus              { return stepStatus{done: m.done, cancelled: m.cancelled} }

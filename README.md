@@ -71,64 +71,64 @@ State lives under `~/.work` (override with `WORK_HOME`):
 
 ## Plugin manager
 
-Run `work plugin` in a terminal to open the installed inventory. Rows show each
-plugin's name and Enabled/Disabled state. Use ↑/↓ to select, Enter for details,
-Space to enable/disable, `/` to search, and ←/→ to switch destinations, including
-Install plugin. Enter/Tab focuses the install form; Esc restores tab navigation
-while keeping its draft.
+Run `work plugin` in a terminal to open the manager on **Installed**, or
+`work plugin marketplace` to open it on **Marketplaces**. Installed rows show
+each plugin's qualified `plugin@marketplace` identity and Enabled/Disabled
+state under complete installed/enabled totals. Use ↑/↓ to select, Space to mark
+rows, `a` for actions on the marked rows (or every row shown), `f` to filter
+by marketplace, `/` to search, Enter for details and ←/→ to switch views.
 
-**Official** lists the bundled reference package and offers explicit offline
-installation. **Install plugin** shows an editable local path or git URL,
-with an optional alias and a link mode for local development. Details expose
-update checks and uninstall; reviews show the exact change and require separate
-approval for removing policy references.
+Marketplaces lists each source with its kind (Included with Work, Git
+repository, Local directory). Source details browse its offered plugins, show
+what is installed from it, upgrade its catalog or remove it. Adding a
+marketplace is a form with a source and, for Git, an optional branch.
 
-Actions, declined reviews, and recoverable errors keep the manager open. Esc
-returns to the parent screen; from the inventory it clears an active search,
-then closes. Normal exit restores the terminal and prints only
-`Changes saved successfully.` Start interview feedback is unchanged.
+Every change is reviewed first and shows the exact effect; separate approval is
+required to remove policy references. Actions, declined reviews and recoverable
+errors keep the manager open. Esc returns to the parent screen; from the top it
+clears an active search, then closes. Normal exit restores the terminal and
+prints only `Changes saved successfully.`
 
-Direct commands and automation remain available through `work plugin --help`.
-See the [plugin contract](specs/008-sustainable-operation/contracts/cli-work-plugin.md)
-for flags, output and dependency authorization. Official is currently a category
-for the bundled offering; marketplace registration/discovery is not implemented.
+Direct commands and automation remain available through `work plugin --help`;
+see [marketplaces and plugins](docs/marketplaces.md) and the
+[CLI contract](specs/009-marketplace-distribution/contracts/cli-work-plugin.md).
 
 ## Administrative commands and recovery
 
 ```sh
+work plugin marketplace add https://example.org/team/plugins.git
+work plugin add acme@team
 work plugin list --json
-work plugin disable acme
-work plugin enable acme
-work plugin update --check acme --json
-work plugin update acme --yes
-work plugin uninstall acme --yes --remove-policy-references
-work plugin install --embedded
+work plugin disable acme@team
+work plugin enable acme@team
+work plugin update --check acme@team --json
+work plugin update acme@team --yes
+work plugin remove acme@team --yes --remove-policy-references
+work plugin marketplace remove team --yes
 
-work repository policy add acme/clone
-work repository policy move acme/clone --before work-reference/filesystem-repository-locator
+work repository policy add acme@team/clone
+work repository policy move acme@team/clone --before work-reference@builtin/filesystem-repository-locator
 work repository root add /path/to/repositories
 work convention show --json
 work convention set freeform
 ```
 
-Use exact installed aliases for plugin management. Installation, enablement and
-updates leave policy membership/order unchanged unless an update withdraws a
-referenced Locator and you approve removing that reference. Disabled and missing
-policy entries remain visible with an availability reason. Remembered conventions
-also remain visible when their providers are unavailable; explicitly set an
-available replacement before starting a new Work noninteractively.
+Use exact `plugin@marketplace` identities for plugin management. Installation,
+enablement and updates leave policy membership/order unchanged unless an update
+withdraws a referenced Locator and you approve removing that reference. Disabled
+and missing policy entries remain visible with an availability reason. Remembered
+conventions also remain visible when their providers are unavailable; explicitly
+set an available replacement before starting a new Work noninteractively.
 
 Updates compare the author's opaque version string, then apply the exact candidate
-prepared for review. Local pinned packages use a frozen copy; remote pinned packages
-use the source's default revision. Linked packages report `source-managed` and are
-refreshed by explicit reinstall. The bundled package reports `not-applicable` and
-uses offline `install --embedded`. Removing a linked package preserves its external
-source. Removing the bundled package survives later setup and upgrades; explicit
-embedded installation restores it without inserting a policy entry.
+prepared for review. Installed plugins are independent copies; removing a
+marketplace removes the plugins installed from it, and removing the included
+`work-reference` plugin survives later setup and upgrades. Add it again with
+`work plugin add work-reference@builtin`.
 
 `--yes` confirms a determined update/removal; policy dependency removal separately
 requires `--remove-policy-references`. Updates commit independently per package and
-report every target; an uninstall set commits together. Existing Works and remembered
+report every target; a removal set commits together. Existing Works and remembered
 conventions survive these operations. Read commands and update checks never bootstrap,
 repair state, create locks or open the Work database.
 
@@ -150,6 +150,7 @@ failure/restart checks and platform limits.
 
 ```text
 work status [WORK] [--json]
+work refresh [WORK]...
 work link [LINKER] [VALUE]
 work import [IMPORTER]
 ```
@@ -165,8 +166,9 @@ work import my-package/importer
 ```
 
 `status` displays the canonical ID, lifecycle state, branch, location and saved
-links. An explicit complete Work ID also works outside the Work and can inspect
-archives. Status does not execute Git or plugins, update access times, repair an
+links, with the label, status and check time a Linker last reported for each. An
+explicit Work (see [naming a Work](#naming-a-work)) also works outside the Work
+and can inspect archives. Status does not execute Git or plugins, update access times, repair an
 index or create state. For an old unconfigured workspace without an index hint,
 enter the Work's directory and run `work status` there.
 
@@ -176,17 +178,21 @@ current value without running the plugin. Quote values as one shell argument;
 use `work link my-package/linker -- '-leading-dash'` when needed. The success
 receipt names the relation and provider and omits the value.
 
-`import` runs exactly one enabled manual Importer with its declared present
-inputs, including saved links. It adds files alongside the checkout, never
-overwrites existing files, and preserves imported artifacts during archive.
-Unsafe output is refused as a whole; recoverable failures and cancellation undo
-new artifacts and remove staging. If cleanup itself fails, inspect the recovery
-diagnostic with `WORK_DEBUG=1` before retrying. Execution details and plugin stderr
-are shown only in debug mode.
+`import` runs enabled manual Importers with their declared present inputs,
+including saved links. In a terminal, `work import` opens a picker: select one or
+several, filter with `/`, press `i` to see what an Importer requires (unavailable
+ones are listed too), and review before running. A named Importer goes straight to
+the review; scripts run it immediately. Each Importer adds files alongside the
+checkout, never overwrites existing files, and has its imported artifacts preserved
+during archive. Unsafe output is refused as a whole; recoverable failures and
+cancellation undo that Importer's new artifacts and remove staging, while imports
+already completed are kept and the rest of a batch continues after a failure. If
+cleanup itself fails, inspect the recovery diagnostic with `WORK_DEBUG=1` before
+retrying. Execution details and plugin stderr are shown only in debug mode.
 
-In a terminal, omit the provider to choose from eligible manual components;
+In a terminal, omit the Linker to choose from eligible manual ones;
 `work link LINKER` collects only the value. Non-interactive calls require every
-argument. Qualified `alias/name` identities resolve ambiguous bare names.
+argument. Qualified `plugin@marketplace/name` identities resolve ambiguous bare names.
 Providers must declare manual availability; Importers also require all declared
 mandatory inputs. Missing links can be supplied with `work link`; unavailable
 providers require an installed/enabled package. Package enable/disable commands
@@ -195,6 +201,81 @@ including `--json=false`. All three commands leave your shell position unchanged
 
 See the [F6 validation guide](specs/007-on-demand-context/quickstart.md) for an
 offline fixture demonstration, failure scenarios and verification evidence.
+
+## Links and their status
+
+```sh
+work refresh                  # every active Work, from any directory
+work refresh . ~/work/in-progress/acme-api_add-retry-logic
+```
+
+`work refresh` asks the installed Linkers to find missing links and to describe
+saved ones. It prints one line per saved link of each Work, then a summary:
+
+```text
+  acme-api  add-retry-logic  #433  open    new
+  acme-api  flaky-test       #431  merged  was open
+  acme-web  calculator       -
+work: checked 3 Works: 1 new, 1 changed
+```
+
+A link you set with `work link` is described but never replaced; other links may
+be replaced by a newer one the Linker knows about. A check that fails keeps the
+saved values (`not checked, last seen …`) and the command exits `67` after saving
+everything that worked. Refresh never runs Importers.
+
+The `work resume` and `work archive` lists show the same label and status in a
+right-hand column that the filter searches. Press `o` to open the focused Work's link in the
+browser. They open without waiting for any
+plugin and recheck stale links in place while open. Two settings in
+`~/.work/config/work.json` control this:
+
+```jsonc
+{
+  "list_links": ["scm.pull_request"], // keys to show, first one a Work has wins; [] shows none
+  "link_freshness": "10m"             // how old a check may be before a list rechecks it
+}
+```
+
+Final statuses, such as a merged pull request, are not rechecked by the lists;
+`work refresh` checks them anyway.
+
+## Naming a Work
+
+Wherever `status`, `refresh`, `resume` or `archive` take a Work, you can give its
+ID or any path inside it: the Work directory, its `worktree/`, or a file there.
+`work archive .` archives the Work you are in.
+
+## Repository backlogs
+
+`work backlog [repository]` lists what there is to work on and starts a Work from
+the item you pick, through the ordinary `work start` journey. The repository is
+resolved as `start` does; with no argument it is the current checkout.
+
+Trackers come from plugins; Work includes none. For GitHub Issues, install
+`github@work` from the [official marketplace](docs/marketplaces.md)
+(`work plugin add github@work` once it is registered). It needs `python3`, and an
+authenticated `gh` when you browse. It offers open, assigned-to-me and
+unassigned issues of a github.com remote, newest first (GitHub search stops at
+1,000 results).
+
+Personalize and script it under `work repository backlog` (`--repository`
+selects another clone; read commands accept `--json` and change nothing):
+
+```sh
+work repository backlog view list
+work repository backlog item list github@work/github-backlog-provider/open --limit 20
+echo '{"labels":["bug"]}' > bugs.json
+work repository backlog view add github@work/github-backlog-provider custom-bugs --title Bugs --config bugs.json
+work repository backlog view prefer github@work/github-backlog-provider/custom-bugs
+work repository backlog config show
+work repository backlog reset
+```
+
+With several github.com remotes, choose one with
+`provider set github@work/github-backlog-provider --config FILE`, where
+the file holds `{"repository":"owner/name"}`. Plugin authors can add other
+trackers with the `backlog-provider` role.
 
 ## Shell integration (optional but recommended)
 
@@ -297,11 +378,11 @@ A plugin can declare **Linkers** (discover a link for the Work) and **Importers*
 Work. With only the reference package installed nothing extra happens or is printed.
 
 After the three result lines above, each eligible component reports on stderr, in a
-fixed order (`<alias>/<name>` ascending, Linkers first):
+fixed order (`<plugin>@<marketplace>/<name>` ascending, Linkers first):
 
 ```
 work: running acme/pr-linker (discover)
-work: acme/pr-linker: linked github.pull_request
+work: acme/pr-linker: linked scm.pull_request
 work: running acme/notes-importer (import)
 work: acme/notes-importer: imported 2 item(s)
 ```
@@ -313,7 +394,7 @@ work: acme/notes-importer: imported 2 item(s)
   none of them would overwrite anything, touch `worktree/` or `work-state.json`, or be a
   symlink. Otherwise none of them are added.
 - **An extension can never fail the start.** Any problem is one warning on stderr
-  (`warning: <token>: <alias>/<name> (<operation>) for Work <id>: <summary>`), the Work stays
+  (`warning: <token>: <plugin>@<marketplace>/<name> (<operation>) for Work <id>: <summary>`), the Work stays
   usable and the exit code stays 0. Tokens: `extension-start-failed`, `extension-failed`,
   `extension-response-invalid`, `extension-output-refused`, `extension-persist-failed`,
   `extension-interrupted`. Set `WORK_DEBUG=1` to add the exit status and the extension's
@@ -325,6 +406,13 @@ Plugin authors: the manifest shapes are in
 protocol in `.../extension-protocol.md`, and the published key grammar (Semantic
 Conventions v1) in `.../semantic-conventions.md`.
 
+Linkers use the batched protocol, which replaces the one in that document: up to
+20 items per run on stdin, each asking to discover a link or to describe one. A
+Linker may declare `describe` (with an optional URL `pattern`) and subscribe its
+discovery to `refresh:requested`. See the
+[Linker protocol](specs/011-link-descriptions/contracts/linker-protocol.md) and
+the [keys added in Semantic Conventions 1.1](specs/011-link-descriptions/contracts/semantic-conventions.md).
+
 ## Walkthrough — `work resume`
 
 Return to an existing in-progress Work. The list is ordered by last access, most
@@ -335,10 +423,11 @@ projection) and repositions your shell into its worktree.
 
 ```sh
 work resume
-  → demo  add-retry-logic
-      just now • add-retry-logic
-    demo  flaky-test
-      2 hours ago • flaky-test
+  ❯ demo  add-retry-logic                                  #433 open
+    just now • add-retry-logic
+
+    demo  flaky-test                                       #431 merged
+    2 hours ago • flaky-test
   ↑/↓ or j/k to move · / to filter · Enter to pick · q/Esc to cancel
 ```
 
@@ -351,7 +440,8 @@ work: path /home/you/work/in-progress/acme-api_add-retry-logic/worktree
 
 ### Non-interactive
 
-Pass the Work's opaque `id` (the `01…` ULID — never the slug); no list is shown:
+Pass the Work's opaque `id` (the `01…` ULID — never the slug) or a path inside it;
+no list is shown:
 
 ```sh
 work resume 01K4RA6M9QF3B7YV2ZP8XW1E0T
@@ -373,18 +463,22 @@ Work failing never rolls back a Work already archived in the same run.
 
 ```sh
 work archive
-  → [x] demo  add-retry-logic
-    [ ] demo  flaky-test
-    [x] demo  spike
-  Space to toggle · Enter to review → confirmation screen → Enter to apply
+  → ❯ [x] demo  spike
+          3 days ago • spike                               ! Uncommitted changes
+
+      [ ] demo  add-retry-logic                            #433 open
+          just now • add-retry-logic
+  Space toggle · / filter · i details · Enter review · Esc cancel
 ```
 
-The confirmation screen names every checked Work and states how many worktrees
-will be destroyed. `Esc` goes back to the list; `Ctrl-C` cancels everything.
+The review names every checked Work and what archiving removes. It starts on
+**Keep working**; then each Work with uncommitted changes is decided on its own,
+starting on **Keep active**. `Esc` goes back a screen; `Ctrl-C` cancels
+everything. Results print in the terminal once the review is accepted.
 
 ### Non-interactive
 
-Requires both explicit `id`s and `--yes`:
+Requires explicit `id`s or paths, and `--yes`:
 
 ```sh
 work archive 01K4RA6M9QF3B7YV2ZP8XW1E0T 01K4RB… --yes
@@ -401,8 +495,8 @@ work: archived 2 of 2
 
 | Flag | Meaning |
 |---|---|
-| `WORK…` | one or more Work `id`s (opaque ULIDs); omit to pick interactively |
-| `--yes` | confirm non-interactively (still required even with explicit `id`s) |
+| `WORK…` | one or more Work `id`s (opaque ULIDs) or paths inside Works; omit to pick interactively |
+| `--yes` | confirm up front; requires explicit `id`s and skips every screen |
 | `--force-dirty` | archive a Work whose worktree has uncommitted or untracked changes |
 
 A dirty worktree is **not** destroyed without `--force-dirty` (non-interactive) or
@@ -412,7 +506,7 @@ you used the picker or supplied an explicit Work id. Approval applies only to th
 Unknown or already-archived `id`s in a batch are reported and skipped, not fatal.
 `--json` is rejected.
 
-## Canonical snapshot — schema 3
+## Canonical snapshot — schema 4
 
 F2 moves `work-state.json` to **schema 2**, an additive superset of schema 1:
 `status` gains `archived`, a new `archived_at` appears (present only when the Work
@@ -420,7 +514,9 @@ is archived), and `last_accessed_at` is now mutable. Readers still accept schema
 files; the first write upgrades a file in place. F5 adds schema 3 for the current
 saved-context model; administrative operations retain schema 3 and SQLite
 `user_version` 3. Plugin state, convention memory and recovery journals live outside
-Work snapshots. Plugins never read or write the `work` object (ADR-0013).
+Work snapshots. Schema 4 adds `link_details` (label, status, check time and whether
+you set the value) and `work.base_commit`, the commit the Work started from. Older
+snapshots stay readable. Plugins never read or write the `work` object (ADR-0013).
 
 ## Transactional guarantee
 
@@ -449,7 +545,7 @@ only a warning; it never rolls the Work back.
 | 16 | `bootstrap-failed` | `git` missing/too old, or the seed package could not be installed |
 | 17 | `materialization-failed` | a step failed during creation; all effects were rolled back |
 | 20 | `cancelled` | declined at the confirmation prompt, or interrupted before commit |
-| 21 | `target-not-found` | no Work has the `id` given to `work resume` / `work archive` |
+| 21 | `target-not-found` | the argument names no Work: unknown `id`, or a path outside every Work |
 | 22 | `target-archived` | the `id` names an archived Work (cannot be resumed / already archived) |
 | 23 | `dirty-worktree` | the sole non-interactive `work archive` target has uncommitted changes and no `--force-dirty` |
 | 24 | `archive-failed` | a post-commit archive step failed; the Work is archived on disk, the index self-heals next run |
@@ -461,6 +557,11 @@ only a warning; it never rolls the Work back.
 | 54 | `administration-recovery-required` | pending or unsafe evidence prevents coherent administration |
 | 55 | `administration-cleanup-failed` | changes committed; rerun a mutating command to finish cleanup |
 | 56 | `administration-busy` | administration lock acquisition timed out |
+| 67 | `refresh-failed` | `work refresh` could not check some links; the others were saved |
+| 68 | `backlog-provider-failed` | a backlog provider call failed or returned an invalid page |
+| 69 | `backlog-unavailable` | no usable backlog provider or view |
+| 70 | `backlog-config-invalid` | rejected backlog setting |
+| 71 | `backlog-cursor-invalid` | continuation does not belong to the query |
 
 Existing plugin, repository and extension categories 26–49 retain their codes and
 tokens; see `internal/diag/diag.go` for the complete category inventory.
@@ -501,3 +602,13 @@ bytes — whenever the stream is not a TTY, `NO_COLOR` is set to any non-empty v
 or `TERM=dumb`. Human diagnostics are rendered exactly once at the process border
 (`internal/cli/diagnostics_border.go`); lower layers return structured errors and
 never print. Set `WORK_DEBUG=1` to append the underlying cause chain.
+
+### Agent authoring skills
+
+| Setup command | Purpose |
+| --- | --- |
+| `work skills install --vendor=codex --scope=user` | Confirm installation of all bundled Work skills for Codex |
+| `work skills install --vendor=claude --scope=local` | Confirm installation of all bundled Work skills in the current directory for Claude Code |
+| `work skills status --vendor=codex --scope=local --json` | Inspect local copies without writing state |
+
+See [agent skills](docs/agent-skills.md) for ownership, explicit updates and recovery.

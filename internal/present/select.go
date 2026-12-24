@@ -3,6 +3,7 @@ package present
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -13,12 +14,19 @@ import (
 // and ←/→/Tab switch tabs. When Filterable, "/" starts a case-insensitive
 // substring filter.
 type SelectSpec[T any] struct {
-	Title       string
-	Description string
-	Options     []Option[T]
-	Grouped     bool
-	Filterable  bool
-	Receipt     func(Option[T]) string
+	Title            string
+	Description      string
+	Options          []Option[T]
+	Grouped          bool
+	Filterable       bool
+	GapBeforeOptions bool
+	Receipt          func(Option[T]) string
+	// Updates, when set, changes option columns while the list is open. It is
+	// read until closed; the sender must not block on it once the list is gone.
+	Updates <-chan RowUpdate
+	// Open, when set, lets "o" open the focused row's Column.URL. It runs off
+	// the UI loop and returns a notice to show, or "".
+	Open func(url string) string
 }
 
 type selectModel[T any] struct {
@@ -34,18 +42,26 @@ type selectModel[T any] struct {
 	visible []int // indices into spec.Options, for the active tab + filter
 	cursor  int   // index into visible
 	offset  int   // first visible row
+	// held is an option kept listed although an update stopped it matching the
+	// filter, so the cursor never jumps to another one; -1 when there is none.
+	held int
 
 	twoLine bool
 	state   listState
 	chosen  int // index into spec.Options; -1 until chosen
 	receipt string
+	// notice reports on the last "o" until the next key press.
+	notice string
 }
 
 func newSelectModel[T any](io IO, spec SelectSpec[T]) selectModel[T] {
+	// Updates change options in place, which must not reach the caller's slice.
+	spec.Options = slices.Clone(spec.Options)
 	m := selectModel[T]{
 		baseFrame: newBaseFrame(io),
 		spec:      spec,
 		chosen:    -1,
+		held:      -1,
 		twoLine:   anySecondary(spec.Options),
 	}
 	if spec.Grouped {
@@ -73,7 +89,7 @@ func (m *selectModel[T]) refilter() {
 		if group != "" && o.Group != group {
 			continue
 		}
-		if matchesFilter(o, m.filter) {
+		if i == m.held || matchesFilter(o, m.filter) {
 			m.visible = append(m.visible, i)
 		}
 	}
@@ -82,21 +98,86 @@ func (m *selectModel[T]) refilter() {
 
 // rows is how many option rows fit the viewport after chrome.
 func (m selectModel[T]) rows() int {
-	reserved := 3 // title + scroll line + help/filter line
-	if m.spec.Description != "" {
-		reserved += lineCount(Wrap(m.spec.Description, m.w))
-	}
-	if len(m.tabs) > 0 {
-		reserved += 2
-	}
-	per := 1
-	if m.twoLine {
-		per = 2
-	}
-	return max((Budget{Height: m.h, Reserved: reserved}).VisibleRows()/per, 1)
+	head, foot := m.listChrome()
+	first, end, _ := listWindow(optionHeights(m.spec.Options, m.visible), m.cursor, m.offset, max(1, m.h-len(head)-len(foot)), m.entryGap(m.twoLine))
+	return max(1, end-first)
 }
 
-func (m selectModel[T]) Init() tea.Cmd { return nil }
+func (m selectModel[T]) listChrome() ([]string, []string) {
+	head := []string{m.th.Primary.Render(TruncTail(m.spec.Title, m.w))}
+
+	if len(m.tabs) > 0 {
+		head = append(head, m.tabBar())
+		head = append(head, m.spacer()...)
+	}
+	hints := []keyHint{{key: "↑/↓", label: "move"}, {key: "enter", label: "select"}}
+	if m.filtering {
+		head = append(head, m.th.Text.Render("/ "+TruncTail(m.filter, max(1, m.w-3))+"█"))
+		hints = append(hints, keyHint{key: "esc", label: "clear filter"}, keyHint{key: "ctrl+c", label: "cancel"})
+	} else {
+		if m.spec.Filterable {
+			hints = append(hints, keyHint{key: "/", label: "filter"})
+		}
+		if m.opens() {
+			hints = append(hints, keyHint{key: openKey, label: "open link"})
+		}
+		hints = append(hints, keyHint{key: "q/esc", label: "quit"})
+	}
+	if len(m.tabs) > 1 {
+		hints = append([]keyHint{{key: "←/→", label: "switch"}}, hints...)
+	}
+	foot := append(m.noticeLines(m.notice), m.footer(hints)...)
+	if m.spec.Description != "" {
+		desc := strings.Split(m.th.Muted.Render(Wrap(m.spec.Description, m.w)), "\n")
+		entryHeight := 1
+		if m.twoLine {
+			entryHeight = 2
+		}
+		desc = desc[:min(len(desc), max(0, m.h-len(head)-len(foot)-entryHeight-1))]
+		rest := append(desc, head[1:]...)
+		head = append(head[:1:1], rest...)
+	}
+	if m.spec.GapBeforeOptions && m.h-len(head)-len(foot) > 2 {
+		head = append(head, "")
+	}
+	return head, foot
+}
+
+// opens reports whether any option has a link "o" could open.
+func (m selectModel[T]) opens() bool {
+	return m.spec.Open != nil && slices.ContainsFunc(m.spec.Options, func(o Option[T]) bool {
+		return o.Column != nil && o.Column.URL != ""
+	})
+}
+
+func (m selectModel[T]) Init() tea.Cmd { return m.listen() }
+
+func (m selectModel[T]) listen() tea.Cmd { return waitForRow(m.spec.Updates) }
+
+// apply changes one option's column, keeping the cursor on the same option.
+func (m *selectModel[T]) apply(u RowUpdate) {
+	i := slices.IndexFunc(m.spec.Options, func(o Option[T]) bool { return o.ID == u.ID })
+	if i < 0 {
+		return
+	}
+	focused := -1
+	if m.cursor < len(m.visible) {
+		focused = m.visible[m.cursor]
+	}
+	column := u.Column
+	m.spec.Options[i].Column = &column
+	m.held = focused
+	m.refilter()
+	if at := slices.Index(m.visible, focused); at >= 0 {
+		m.cursor, m.offset = clampScroll(at, m.offset, len(m.visible), m.rows())
+	}
+}
+
+// requery applies a changed filter from the top of the list.
+func (m *selectModel[T]) requery() {
+	m.held, m.cursor, m.offset = -1, 0, 0
+	m.refilter()
+}
 
 func (m selectModel[T]) withFrame(f baseFrame) stepModel {
 	m.baseFrame = f
@@ -109,13 +190,23 @@ func (m selectModel[T]) Update(msg tea.Msg) (stepModel, tea.Cmd) {
 		return m, nil
 	}
 	switch msg := msg.(type) {
+	case RowUpdate:
+		m.apply(msg)
+		return m, m.listen()
+	case openedMsg:
+		m.notice = msg.notice
+		m.refilter()
+		return m, nil
 	case tea.KeyPressMsg:
+		if m.notice != "" {
+			m.notice = ""
+			m.refilter()
+		}
 		return m.handleKey(msg)
 	case tea.PasteMsg:
 		if m.filtering {
 			m.filter += collapseToLine(msg.Content)
-			m.cursor, m.offset = 0, 0
-			m.refilter()
+			m.requery()
 		}
 		return m, nil
 	}
@@ -132,15 +223,14 @@ func (m selectModel[T]) handleKey(key tea.KeyPressMsg) (stepModel, tea.Cmd) {
 	if m.filtering {
 		switch s {
 		case "esc":
-			m.filter, m.filtering = "", false
+			m.filter, m.filtering, m.held = "", false, -1
 			m.refilter()
 		case "enter":
 			return m.choose()
 		case "backspace":
 			if r := []rune(m.filter); len(r) > 0 {
 				m.filter = string(r[:len(r)-1])
-				m.cursor, m.offset = 0, 0
-				m.refilter()
+				m.requery()
 			}
 		case "up":
 			m.move(-1)
@@ -151,8 +241,7 @@ func (m selectModel[T]) handleKey(key tea.KeyPressMsg) (stepModel, tea.Cmd) {
 		default:
 			if key.Mod&^tea.ModShift == 0 && key.Text != "" {
 				m.filter += key.Text
-				m.cursor, m.offset = 0, 0
-				m.refilter()
+				m.requery()
 			}
 		}
 		return m, nil
@@ -168,6 +257,13 @@ func (m selectModel[T]) handleKey(key tea.KeyPressMsg) (stepModel, tea.Cmd) {
 		}
 	case "enter":
 		return m.choose()
+	case openKey:
+		if m.spec.Open != nil && m.cursor < len(m.visible) {
+			notice, cmd := openRow(m.spec.Open, m.spec.Options[m.visible[m.cursor]].Column)
+			m.notice = notice
+			m.refilter()
+			return m, cmd
+		}
 	case "up", "k":
 		m.move(-1)
 	case "down", "j":
@@ -193,8 +289,7 @@ func (m *selectModel[T]) switchTab(key string) {
 		m.active = (m.active + 1) % len(m.tabs)
 	}
 	m.filter, m.filtering = "", false
-	m.cursor, m.offset = 0, 0
-	m.refilter()
+	m.requery()
 }
 
 func (m selectModel[T]) choose() (stepModel, tea.Cmd) {
@@ -228,43 +323,33 @@ func (m selectModel[T]) cursorPos() (tea.Position, bool) { return tea.Position{}
 
 func (m selectModel[T]) body(width, height int) string {
 	m.w, m.h = width, height
-	switch m.state {
-	case listCompleted, listCancelled:
+	if m.state == listCompleted || m.state == listCancelled {
 		return ""
 	}
-
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n", m.th.Primary.Render(m.spec.Title))
-	if m.spec.Description != "" {
-		fmt.Fprintf(&b, "%s\n", m.th.Muted.Render(Wrap(m.spec.Description, m.w)))
-	}
-	if len(m.tabs) > 0 {
-		b.WriteString(m.tabBar() + "\n\n")
-	}
-
-	rows := m.rows()
-	end := min(m.offset+rows, len(m.visible))
+	head, foot := m.listChrome()
+	available := max(1, m.h-len(head)-len(foot))
+	gap := m.entryGap(m.twoLine)
+	first, end, scrolling := listWindow(optionHeights(m.spec.Options, m.visible), m.cursor, m.offset, available, gap)
+	out := head
 	if len(m.visible) == 0 {
-		b.WriteString(m.th.Muted.Render("  no match") + "\n")
+		out = append(out, m.th.Muted.Render("  no match"))
 	}
-	for i := m.offset; i < end; i++ {
-		opt := m.spec.Options[m.visible[i]]
-		spec := RowSpec{Width: m.w, Focused: i == m.cursor, Primary: opt.Primary, Secondary: opt.Secondary}
-		writeRow(&b, m.th, Row(spec), i == m.cursor)
+	for i := first; i < end; i++ {
+		if i > first && gap > 0 {
+			out = append(out, "")
+		}
+		idx := m.visible[i]
+		opt := m.spec.Options[idx]
+		if opt.Column != nil {
+			out = append(out, m.workRowLines(workRow{focused: i == m.cursor, name: opt.Primary, detail: opt.Secondary, column: *opt.Column})...)
+		} else {
+			out = append(out, m.optionRow(RowSpec{Width: m.w, Focused: i == m.cursor, Primary: opt.Primary, Secondary: opt.Secondary})...)
+		}
 	}
-
-	if len(m.visible) > rows {
-		fmt.Fprintf(&b, "%s\n", m.th.Muted.Render(fmt.Sprintf("  %d–%d of %d", m.offset+1, end, len(m.visible))))
-	} else {
-		b.WriteString("\n")
+	if scrolling {
+		out = append(out, m.th.Muted.Render(fmt.Sprintf("  %d–%d of %d", first+1, end, len(m.visible))))
 	}
-
-	if m.filtering {
-		fmt.Fprintf(&b, "%s%s", m.th.Secondary.Render("/"), m.filter)
-	} else {
-		b.WriteString(m.th.Muted.Render(m.helpLine()))
-	}
-	return b.String()
+	return strings.Join(append(out, foot...), "\n")
 }
 
 func (m selectModel[T]) tabBar() string {
@@ -277,17 +362,6 @@ func (m selectModel[T]) tabBar() string {
 		}
 	}
 	return strings.Join(parts, "  ")
-}
-
-func (m selectModel[T]) helpLine() string {
-	h := "↑/↓ move · enter select · q quit"
-	if m.spec.Filterable {
-		h = "↑/↓ move · / filter · enter select · q quit"
-	}
-	if len(m.tabs) > 1 {
-		h = "←/→ switch · " + h
-	}
-	return h
 }
 
 // Select runs a single-choice step and returns the chosen option's Value.

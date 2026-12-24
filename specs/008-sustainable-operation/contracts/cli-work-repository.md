@@ -49,6 +49,8 @@ Persist qualified `<alias>/<component>` references. Bare new names resolve only 
 
 Replacement resolution first accepts exact existing qualified refs; otherwise resolves a new installed ref or a unique existing bare unavailable name. If a bare token could name different installed/retained identities, fail ambiguity rather than choose one. Previously collapsing duplicates is intentionally superseded by F7 FR-008; grammar and stable output shape stay unchanged. No new clearing verb or zero-argument replacement: remove all entries explicitly to empty the policy.
 
+The interactive order editor shows enabled locators and uses qualified references when display names collide. Saving fills the previous visible positions with the reviewed order, preserves unavailable references in their existing relative order, and appends any remaining new entries. If the visible part of the saved policy changes or a selected locator becomes unavailable, Apply reports a conflict and requires a fresh review.
+
 No install/reinstall/enable/update inserts or reorders policy entries. One-time clean bootstrap is the only default insertion exception; previously configured or deliberately empty policy is not a reason to reseed. Removing approved dependencies during update/uninstall is governed by the plugin contract.
 
 ## Roots and mutation consistency
