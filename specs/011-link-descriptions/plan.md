@@ -44,7 +44,7 @@ The constitution is the unfilled template and adopts no principles. PRD and ADRs
 | Determinism (NFR-3/9) | Static eligibility (key, pattern, subscription, inputs); ties broken by qualified name. |
 | Automatic context rules (ADR-0031) | Known links are never rediscovered; decisions fixed before a run. |
 
-Result: PASS. New decision to record: ADR-0038 (link descriptions, batched refresh, lock use).
+Result: PASS. New decision to record: ADR-0039 (link descriptions, batched refresh, lock use).
 
 ## Project Structure
 
@@ -82,7 +82,7 @@ internal/present/                 # shared work row, live updates
 internal/cli/                     # refresh.go (new), targets.go (new), resume, archive, status
 tests/fixtures/plugins/, tests/contract/, tests/integration/
 ai-skills/work-cli-plugin-builder/
-README.md, docs/prd.md, docs/add/, docs/adr/adr-0038-*.md
+README.md, docs/prd.md, docs/add/, docs/adr/adr-0039-*.md
 
 # repo_work-cli-marketplace
 plugins/github/plugin.json, plugins/github/bin/, tests/, README.md

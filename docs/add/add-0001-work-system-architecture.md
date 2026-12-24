@@ -53,7 +53,7 @@ The workspace directory is chosen by the user on the first use that requires it 
 
 ```jsonc
 {
-  "schema": 3,
+  "schema": 4,
   "work": {
     "slug": "my-work",
     "status": "in-progress",
@@ -61,22 +61,30 @@ The workspace directory is chosen by the user on the first use that requires it 
     "starter": "github-pull-request-starter",
     "branch": "feature/my-work",
     "base_branch": "main",
+    "base_commit": "0123456789abcdef0123456789abcdef01234567",
     "branch_convention": "gitflow",
     "created_at": "2026-08-29T00:00:00Z",
     "last_accessed_at": "2026-08-29T00:00:00Z"
   },
   "meta": {
-    "github.pull_request.number": 212
+    "scm.pull_request.number": 212
   },
   "links": {
-    "github.pull_request": "https://github.com/example/project/pull/212"
+    "scm.pull_request": "https://github.com/example/project/pull/212"
+  },
+  "link_details": {
+    "scm.pull_request": {
+      "label": "#212",
+      "status": { "text": "open", "tone": "success" },
+      "checked_at": "2026-08-29T00:05:00Z"
+    }
   }
 }
 ```
 
 `work` contains only state governed and versioned by the core; plugins do not create or write its properties. `meta` contains extensible data published by components, and `links` contains first-class external relations. `branch_convention` is omitted in contribution mode. The resolved repository path from the Starter and the current checkout do not use an ambiguous persisted name; when a component needs to access the checkout, the core may expose the unambiguous `work:worktree_path` key as input.
 
-Each link key has a single current value, and every publication is an upsert: the latest source wins. Operational provenance (`source_component`, `source_operation`, `recorded_at`) is kept by the core in the index, separate from the semantic key and value. The file is updated via temporary write and atomic rename. `work.db` is a projection/index for global queries such as listing and ordering; it can be rebuilt or reconciled from snapshots and is not the sole source of truth for a Work.
+Each link key has a single current value, and every publication is an upsert: the latest source wins, except that refresh never replaces a value set with `work link` (`pinned` in `link_details`). `link_details` holds what Linkers reported about a value and when; it is discarded when the value changes, and a key may hold only `checked_at` after a check that found nothing (ADR-0039). Operational provenance (`source_component`, `source_operation`, `recorded_at`) is kept by the core in the index, separate from the semantic key and value. The file is updated via temporary write and atomic rename. `work.db` is a projection/index for global queries such as listing and ordering; it can be rebuilt or reconciled from snapshots and is not the sole source of truth for a Work.
 
 ***
 
@@ -116,21 +124,21 @@ Each link key has a single current value, and every publication is an upsert: th
         "display_name": "Pull Request Context",
         "description": "Imports the artifacts associated with the pull request"
       },
-      "inputs": ["link:github.pull_request", "work:start_mode:optional"],
+      "inputs": ["link:scm.pull_request", "work:start_mode:optional"],
       "entrypoint": "importer.py",
       "runtime": "python3"
     },
     {
       "name": "github-pull-request-linker",
       "role": "linker",
-      "key": "github.pull_request",
+      "key": "scm.pull_request",
       "discover": {
         "automatic": true,
-        "on": [{
-          "event": "start:finalized",
-          "starters": ["github-pull-request-starter"]
-        }],
-        "inputs": ["work:worktree_path"]
+        "on": [{ "event": "refresh:requested" }],
+        "inputs": ["work:worktree_path", "work:branch", "work:base_commit:optional"]
+      },
+      "describe": {
+        "pattern": "^https://github\\.com/[^/]+/[^/]+/pull/[0-9]+/?$"
       },
       "manual": {
         "display_name": "GitHub Pull Request",
@@ -159,7 +167,7 @@ The package remains the atomic unit for installation, update, enablement, and re
 | --- | --- | --- | --- |
 | `starter` | `name`, `role`, `entrypoint` | `pattern`, `runtime` | `on`, `manual`, `inputs`, `key`, `discover` |
 | `importer` | `name`, `role`, `entrypoint`, at least one of `on` or `manual` | `on`, `manual`, `inputs`, `runtime` | `pattern`, `key`, `discover` |
-| `linker` | `name`, `role`, `key`, `entrypoint`, at least one of `discover` or `manual` | `discover`, `manual`, `runtime` | `pattern` |
+| `linker` | `name`, `role`, `key`, `entrypoint`, at least one of `discover`, `describe` or `manual` | `discover`, `describe`, `manual`, `runtime` | `pattern` |
 | `repository-locator` | `name`, `role`, `entrypoint`, non-empty `accepts` | `runtime`, `display_name`, `description` | `pattern`, `on`, `manual`, `inputs`, `key`, `discover` |
 
 `repository-locator.accepts` contains only `git_fetch_urls`, `name`, and `query`. `path` is not accepted because its presence makes the core validate the path directly, without executing Locators. `conventions[]` remains outside `components[]`; its entry contains only `name` and `prefixes[]`. Incompatible fields make installation or update invalid. There is no `invocation`, `type`, `capabilities`, `hooks`, `priority`, `score`, or recommended position field.
@@ -264,9 +272,9 @@ On success, it returns the data it managed to resolve. Core fields are explicit;
   },
   "base_branch": "feature/source-branch",
   "start_modes": ["contribution", "fork"],
-  "meta": { "github.pull_request.number": 212 },
+  "meta": { "scm.pull_request.number": 212 },
   "links": {
-    "github.pull_request": "https://github.com/example/project/pull/212"
+    "scm.pull_request": "https://github.com/example/project/pull/212"
   }
 }
 ```
@@ -361,7 +369,24 @@ Before starting a subprocess, the core checks: plugin enabled; operation availab
 
 Under ADR-0031 (PRD FR-85/FR-86), start eligibility first maps each automatic Linker's output key to its actual stored provider/source-instance key. Presence in the initial Work links silently excludes it before subscription diagnostics or input resolution. Linker decisions and projected inputs are computed once before that phase; subsequent publications cannot change that set. Importers still evaluate after Linkers, and manual association remains an explicit upsert. See `specs/010-link-improvements/contracts/linker-eligibility.md`.
 
-A Linker declares a namespaced `key`. Multiple Linkers may produce the same key without this being a collision: they are alternative providers of the same semantic relation. `discover.automatic` allows discovery requested by Work; `discover.on[]` allows event-driven discovery. Discovery receives only its inputs and optionally returns `{ "value": "..." }`; success without a value does not alter state and is not an error. With a value, the core upserts into `links[key]` and records its provenance in the index. `manual` makes the Linker available in `work link`: after selection, the core collects a non-empty value and performs the same upsert, without starting a subprocess.
+A Linker declares a namespaced `key`. Multiple Linkers may produce the same key without this being a collision: they are alternative providers of the same semantic relation. `discover.automatic` allows discovery requested by Work; `discover.on[]` allows event-driven discovery, on `start:finalized` or `refresh:requested`; `describe`, with an optional URL `pattern`, lets the Linker report on a saved link. `manual` makes the Linker available in `work link`: after selection, the core collects a non-empty value, stores it as pinned and discards the previous description, without starting a subprocess.
+
+A Linker receives up to 20 items in one run and answers them one by one (ADR-0039):
+
+```json
+{ "items": [ { "id": "1", "inputs": { "worktree_path": "/w/a", "branch": "feature/a" } },
+             { "id": "2", "value": "https://github.com/o/r/pull/431", "may_replace": true, "inputs": {} } ] }
+```
+
+```json
+{ "items": [ { "id": "1", "value": "https://github.com/o/r/pull/433", "label": "#433",
+               "status": { "text": "open", "tone": "success" } },
+             { "id": "2", "error": "HTTP 401" } ] }
+```
+
+An item without a value asks for discovery and one with a value for a description. An omitted item found nothing, which is not an error. A found value is upserted into `links[key]` with its provenance in the index; `may_replace` lets a description answer with a more recent link. The full contract is in `specs/011-link-descriptions/contracts/linker-protocol.md`.
+
+**Refresh.** `work refresh` and open resume and archive lists publish `refresh:requested`. All items and inputs are fixed first, then at most four Linker processes run at once under one administrative lock, and each Work is saved under its own lock as soon as its Linkers finish. A link changed in the meantime is left alone. Refresh never runs Importers. A list rechecks only the keys it shows, when not final and older than `link_freshness`, and cancels on close.
 
 ***
 
@@ -374,7 +399,7 @@ The core creates a unique temporary directory for each execution and sends only 
 ```jsonc
 {
   "inputs": {
-    "github.pull_request": "https://github.com/example/project/pull/212",
+    "scm.pull_request": "https://github.com/example/project/pull/212",
     "start_mode": "contribution"
   },
   "output_dir": "/tmp/work-import-01J..."
@@ -456,6 +481,8 @@ normal exit restores the primary buffer once and emits only its acknowledgment.
 Start retains its wizard receipt behavior. Repository and convention managers show concise save acknowledgements after terminal restoration.
 
 ### 12.3 Geometry, theme, and capacity
+
+Resume and archive share one two-line Work row with a fixed label and status column (under 65 columns it folds into the second line). The presentation layer takes the column as strings and a tone, and receives later changes as row updates that never move the cursor to another Work; rechecking and its cancellation belong to the CLI (ADR-0039; PRD FR-97).
 
 The theme is semantic and injected into all renderers. `Primary` (`#11A8CD`) expresses titles, focus markers and active tabs; `Secondary` (`#8B7CF6`) carries secondary emphasis and branding; `Success`, `Warning`, and `Danger` remain their own tokens; body text uses the terminal foreground; light variants and constrained palettes preserve contrast. A non-empty `NO_COLOR`, `TERM=dumb`, and non-TTY writers disable color. Textual markers preserve meaning without color.
 

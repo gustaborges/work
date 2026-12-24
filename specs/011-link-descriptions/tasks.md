@@ -69,12 +69,12 @@
 **Independent test**: recorded GitHub answers plus disposable Git repositories.
 Needs only Phase 2 (protocol fixed), so it can run alongside Phases 3 and 4.
 
-- [ ] T030 [P] [US4] Write MKT/tests/test_github_pr_linker.py first: every row of the case table in contracts/github-pr-linker.md, plus states, replacement, item errors, several items in one request, and the REST fallback
-- [ ] T031 [US4] In MKT/plugins/github/bin/_gh.py add batch stdin/stdout helpers, push-remote and start-point resolution, own-commit listing, the aliased GraphQL query and REST fallback
-- [ ] T032 [US4] Rewrite MKT/plugins/github/bin/github-pr-linker.py for discovery and description per contracts/github-pr-linker.md (depends on T030, T031)
-- [ ] T033 [P] [US4] Move MKT/plugins/github/bin/github-issue-linker.py to the batch protocol, input `scm.pull_request`, same evidence order
-- [ ] T034 [P] [US4] Publish `scm.pull_request`, `scm.forked_pull_request`, `scm.pull_request.number` in MKT/plugins/github/bin/github-pr-starter.py and consume the new keys in the six `github-*pr-*-importer.py` scripts
-- [ ] T035 [US4] Update MKT/plugins/github/plugin.json (version 2.0.0, PR Linker manifest from contracts/linker-protocol.md, issue Linker input, importer inputs), MKT/tests/test_github_pr_modes.py and MKT/README.md (depends on T032–T034)
+- [X] T030 [P] [US4] Write MKT/tests/test_github_pr_linker.py first: every row of the case table in contracts/github-pr-linker.md, plus states, replacement, item errors, several items in one request, and the REST fallback
+- [X] T031 [US4] In MKT/plugins/github/bin/_gh.py add batch stdin/stdout helpers, push-remote and start-point resolution, own-commit listing, the aliased GraphQL query and REST fallback
+- [X] T032 [US4] Rewrite MKT/plugins/github/bin/github-pr-linker.py for discovery and description per contracts/github-pr-linker.md (depends on T030, T031)
+- [X] T033 [P] [US4] Move MKT/plugins/github/bin/github-issue-linker.py to the batch protocol, input `scm.pull_request`, same evidence order
+- [X] T034 [P] [US4] Publish `scm.pull_request`, `scm.forked_pull_request`, `scm.pull_request.number` in MKT/plugins/github/bin/github-pr-starter.py and consume the new keys in the six `github-*pr-*-importer.py` scripts
+- [X] T035 [US4] Update MKT/plugins/github/plugin.json (version 2.0.0, PR Linker manifest from contracts/linker-protocol.md, issue Linker input, importer inputs), MKT/tests/test_github_pr_modes.py and MKT/README.md (depends on T032–T034)
 
 ## Phase 6: User Story 3 - paths as targets (P3)
 
@@ -87,9 +87,9 @@ Needs only Phase 2 (protocol fixed), so it can run alongside Phases 3 and 4.
 
 ## Phase 7: Polish and cross-cutting
 
-- [ ] T039 [P] Write docs/adr/adr-0038-link-descriptions-and-batched-refresh.md; add FR-92 onward (from spec.md) to docs/prd.md; update ADD §§7 and 9 in docs/add/add-0001-work-system-architecture.md
-- [ ] T040 [P] Update README.md: `work refresh`, path targets, the list column, `list_links`/`link_freshness`, Linker authoring
-- [ ] T041 Update ai-skills/work-cli-plugin-builder/references/*.md and templates/ for the batch protocol, `describe`, `refresh:requested`, `scm.*` keys and `base_commit`; run `go generate ./ai-skills/...`, review the diff, then `make skill-lock` (AGENTS.md rule)
+- [X] T039 [P] Write docs/adr/adr-0039-link-descriptions-and-batched-refresh.md; add FR-92 onward (from spec.md) to docs/prd.md; update ADD §§7 and 9 in docs/add/add-0001-work-system-architecture.md
+- [X] T040 [P] Update README.md: `work refresh`, path targets, the list column, `list_links`/`link_freshness`, Linker authoring
+- [X] T041 Update ai-skills/work-cli-plugin-builder/references/*.md and templates/ for the batch protocol, `describe`, `refresh:requested`, `scm.*` keys and `base_commit`; run `go generate ./ai-skills/...`, review the diff, then `make skill-lock` (AGENTS.md rule)
 - [ ] T042 Run specs/011-link-descriptions/quickstart.md under a temporary HOME, then `make test`, `make lint` and the MKT tests; record results, including native Windows/macOS as pending CI, in specs/011-link-descriptions/validation.md
 
 ## Dependencies
