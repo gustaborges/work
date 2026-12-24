@@ -76,6 +76,12 @@ func TestCategoryTable(t *testing.T) {
 		{BacklogUnavailable, "backlog-unavailable", 69},
 		{BacklogConfigInvalid, "backlog-config-invalid", 70},
 		{BacklogCursorInvalid, "backlog-cursor-invalid", 71},
+		{ReviewUnsupported, "review-unsupported", 72},
+		{ReviewFetchFailed, "review-fetch-failed", 73},
+		{ReviewerAmbiguous, "reviewer-ambiguous", 74},
+		{ReviewContextMissing, "review-context-missing", 75},
+		{ReviewBusy, "review-busy", 76},
+		{ReviewerFailed, "reviewer-failed", 77},
 	}
 
 	if len(want) != len(All) {

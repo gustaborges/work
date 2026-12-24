@@ -21,11 +21,11 @@ repositories.
 
 **Purpose**: Refactors with no change in behavior, plus the Work model every story needs.
 
-- [ ] T003 In internal/work/state.go add `StartModeReview`, `HeadCommit`, schema 6, `Areas` and `WorkSection.Area()`, validating per data-model.md (review requires schema 6, `base_commit`, `head_commit` and the pinned `scm.pull_request` link, forbids slug, convention and archiving); cover round trip, schema 1–5 reads and each rule in internal/work/state_test.go, and update schema expectations in tests/integration/
-- [ ] T004 Replace folder/status comparisons with the areas of T003 in internal/reconcile/reconcile.go, internal/workcontext/context.go, internal/workcontext/resolve.go, internal/extension/publish.go, internal/create/create.go and internal/workspace/workspace.go; cover a review folder in internal/reconcile/reconcile_test.go and internal/workcontext/context_test.go (depends on T003)
-- [ ] T005 [P] Split `Resolve` in internal/reporesolve/resolve.go into `Reference` (match, invoke, validate) and `Locate` (path or Locator policy), keeping `Resolve` as their composition for start and backlog
-- [ ] T006 [P] Move preconditions, bootstrap and first-run setup from internal/cli/start.go to internal/cli/setup_shared.go with no change in behavior; the existing start tests are the check
-- [ ] T007 [P] Add the exit codes 72–77 of contracts/cli-work-review.md to internal/diag/diag.go and its tests
+- [X] T003 In internal/work/state.go add `StartModeReview`, `HeadCommit`, schema 6, `Areas` and `WorkSection.Area()`, validating per data-model.md (review requires schema 6, `base_commit`, `head_commit` and the pinned `scm.pull_request` link, forbids slug, convention and archiving); cover round trip, schema 1–5 reads and each rule in internal/work/state_test.go, and update schema expectations in tests/integration/
+- [X] T004 Replace folder/status comparisons with the areas of T003 in internal/reconcile/reconcile.go, internal/workcontext/context.go, internal/workcontext/resolve.go, internal/extension/publish.go, internal/create/create.go and internal/workspace/workspace.go; cover a review folder in internal/reconcile/reconcile_test.go and internal/workcontext/context_test.go (depends on T003)
+- [X] T005 [P] Split `Resolve` in internal/reporesolve/resolve.go into `Reference` (match, invoke, validate) and `Locate` (path or Locator policy), keeping `Resolve` as their composition for start and backlog
+- [X] T006 [P] Move preconditions, bootstrap and first-run setup from internal/cli/start.go to internal/cli/setup_shared.go with no change in behavior; the existing start tests are the check
+- [X] T007 [P] Add the exit codes 72–77 of contracts/cli-work-review.md to internal/diag/diag.go and its tests
 
 **Checkpoint**: `make test` passes; only the schema number changed for users.
 

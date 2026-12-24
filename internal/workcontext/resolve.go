@@ -30,7 +30,7 @@ func ByID(ctx context.Context, workspace, id string, hints PathHint) (Context, e
 		if err == nil && !info.IsDir() {
 			return Context{}, unreadable(&os.PathError{Op: "readdir", Path: workspace, Err: os.ErrInvalid})
 		}
-		for _, area := range []string{work.StatusInProgress, work.StatusArchived} {
+		for _, area := range work.Areas {
 			entries, err := os.ReadDir(filepath.Join(workspace, area))
 			if os.IsNotExist(err) {
 				continue

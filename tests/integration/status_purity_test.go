@@ -95,7 +95,7 @@ func TestStatusPurity(t *testing.T) {
 			}
 			// Retain an accepted old schema and prove no upgrade occurs.
 			b, _ := os.ReadFile(path)
-			b = bytes.Replace(b, []byte(`"schema": 5`), []byte(`"schema": 2`), 1)
+			b = bytes.Replace(b, []byte(`"schema": 6`), []byte(`"schema": 2`), 1)
 			os.WriteFile(path, b, 0o644)
 			if kind != "no-home" {
 				cfg := config.Default()

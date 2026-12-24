@@ -78,8 +78,8 @@ func TestStartModeForkRunsFullJourney(t *testing.T) {
 	if st.Links["scm.pull_request"] != "https://example.test/fork" || st.Links["github.issue"] != "https://example.test/shared" {
 		t.Fatal(st.Links)
 	}
-	if st.Schema != 5 {
-		t.Errorf("schema = %d, want 5", st.Schema)
+	if st.Schema != 6 {
+		t.Errorf("schema = %d, want 6", st.Schema)
 	}
 	if st.Work.StartMode != "fork" {
 		t.Errorf("start_mode = %q, want %q", st.Work.StartMode, "fork")

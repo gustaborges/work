@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/gustaborges/work/internal/diag"
 	"github.com/gustaborges/work/internal/work"
@@ -30,8 +31,7 @@ func Read(dir string) (Context, error) {
 	if err != nil {
 		return Context{}, unreadable(err)
 	}
-	area := filepath.Base(filepath.Dir(real))
-	if area != work.StatusInProgress && area != work.StatusArchived {
+	if !slices.Contains(work.Areas, filepath.Base(filepath.Dir(real))) {
 		return Context{}, unreadable(fmt.Errorf("not a lifecycle child"))
 	}
 	path := filepath.Join(real, "work-state.json")
@@ -68,8 +68,7 @@ func Current(cwd string) (Context, error) {
 		return Context{}, unreadable(err)
 	}
 	for {
-		area := filepath.Base(filepath.Dir(dir))
-		if area == work.StatusInProgress || area == work.StatusArchived {
+		if slices.Contains(work.Areas, filepath.Base(filepath.Dir(dir))) {
 			_, err := os.Lstat(filepath.Join(dir, "work-state.json"))
 			if err == nil || !os.IsNotExist(err) {
 				return Read(dir)

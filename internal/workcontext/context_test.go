@@ -1,9 +1,11 @@
 package workcontext
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gustaborges/work/internal/diag"
@@ -123,5 +125,26 @@ func TestCanonicalRequiredFieldsAndDates(t *testing.T) {
 		if _, err := Current(dir); diag.ExitCode(err) != 25 {
 			t.Fatalf("%s: %v", field, err)
 		}
+	}
+}
+
+func TestReviewFolderIsAWork(t *testing.T) {
+	ws := t.TempDir()
+	dir := filepath.Join(ws, work.AreaReviews, "repo_pr-1")
+	if err := os.MkdirAll(filepath.Join(dir, "worktree"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := &work.State{Schema: work.Schema, Work: work.WorkSection{ID: "review-id", Status: work.StatusInProgress, StartMode: work.StartModeReview, Starter: "s", Branch: "topic", BaseBranch: "main", BaseCommit: strings.Repeat("a", 40), HeadCommit: strings.Repeat("b", 40), CreatedAt: "2026-01-01T00:00:00Z", LastAccessedAt: "2026-01-01T00:00:00Z"}}
+	s.SetLink(work.ReviewLinkKey, "https://example.com/pull/1", true)
+	if err := work.Write(filepath.Join(dir, "work-state.json"), s); err != nil {
+		t.Fatal(err)
+	}
+	current, err := Current(filepath.Join(dir, "worktree"))
+	if err != nil || current.State.Work.ID != "review-id" || current.WorktreePath == "" {
+		t.Fatalf("Current = %+v, %v", current, err)
+	}
+	found, err := ByID(context.Background(), ws, "review-id", nil)
+	if err != nil || found.WorkDir != current.WorkDir {
+		t.Fatalf("ByID = %+v, %v", found, err)
 	}
 }

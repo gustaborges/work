@@ -35,9 +35,23 @@ type Result struct {
 	Candidates []locator.Candidate
 }
 
-// Resolve resolves source. Retryable reports whether a returned error can be
-// corrected by giving another source.
+// Resolve resolves source: Reference followed by Locate. Retryable reports
+// whether a returned error can be corrected by giving another source. On error,
+// Result.Starter is still set once a Starter was chosen.
 func Resolve(ctx context.Context, d Deps, source string) (Result, error) {
+	r, err := Reference(ctx, d, source)
+	if err != nil {
+		return r, err
+	}
+	located, err := Locate(ctx, d, r.Reference)
+	located.Starter, located.Reference = r.Starter, r.Reference
+	return located, err
+}
+
+// Reference matches a Starter to source, invokes it and validates its
+// response. Only Starter and Reference of the Result are set; no repository is
+// looked for.
+func Reference(ctx context.Context, d Deps, source string) (Result, error) {
 	var r Result
 	comp, outcome, err := starter.Match(d.Registry, source)
 	if err != nil {
@@ -57,6 +71,14 @@ func Resolve(ctx context.Context, d Deps, source string) (Result, error) {
 		return r, err
 	}
 	r.Reference = ref
+	return r, nil
+}
+
+// Locate finds the clone ref names: a path is validated directly and every
+// other shape goes through the Locator policy. Only Path, Name and Candidates
+// of the Result are set.
+func Locate(ctx context.Context, d Deps, ref starter.Reference) (Result, error) {
+	var r Result
 	if ref.Path != "" {
 		normalized, err := reporef.ValidatePath(ref.Path)
 		if err != nil {
