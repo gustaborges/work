@@ -325,3 +325,14 @@ The v1 sequencing in vertical slices, with a demo and exit criteria per delivery
 - **FR-91**: Delivered guidance and complete scaffolds stay aligned with supported authoring/invocation contracts through checked references, fixtures and maintainer obligations. Covers FR-018–FR-021.
 
 Related decisions: ADR-0032, ADR-0034 and ADR-0035 (superseding ADR-0033). Acceptance: agent-skills feature SC-001–SC-007.
+
+## Repository backlogs
+
+- **FR-92**: A user can browse a repository's backlog with `work backlog [repository]`, resolving the repository as `work start` does; the chosen item's URL enters the ordinary start journey, and browsing creates no Work or branch.
+- **FR-93**: Every enabled, applicable backlog provider contributes views; one provider's failure does not hide the others.
+- **FR-94**: Item lists are live, paged in the provider's order and searchable, and stay navigable while loading.
+- **FR-95**: A user can personalize views per repository (add, override, hide, reorder, prefer, reset) through direct commands; settings follow the repository across clones and never rebind to another provider registration.
+- **FR-96**: Views, items and stored settings are readable non-interactively without changing domain state.
+- **FR-97**: A GitHub Issues provider is included for fresh installations without making `gh` a requirement of setup or local start.
+
+Related decision: ADR-0039.
