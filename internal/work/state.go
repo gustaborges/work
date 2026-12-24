@@ -19,7 +19,10 @@
 // commit the Work's branch was created from, and link_details holds what Linkers
 // reported about each link.
 //
-// Read accepts schema 1 through 4; Write always emits schema 4, so an older
+// Schema 5 is an additive superset of schema 4: imports records, per imported
+// file, which Importer wrote it and the hash of what it wrote (ADR-0041).
+//
+// Read accepts schema 1 through 5; Write always emits schema 5, so an older
 // file is upgraded in place the first time it is rewritten.
 package work
 
@@ -29,13 +32,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
+	"path/filepath"
 	"time"
 
 	"github.com/gustaborges/work/internal/atomicfile"
+	"github.com/gustaborges/work/internal/pluginid"
 )
 
 // Schema is the schema version Write always emits.
-const Schema = 4
+const Schema = 5
+
+// schemaImports is the first schema that may carry imports.
+const schemaImports = 5
 
 // schemaMin is the oldest schema version Read accepts.
 const schemaMin = 1
@@ -64,6 +73,37 @@ type State struct {
 	Links  map[string]string `json:"links"`
 	// LinkDetails is keyed like Links. Absent when nothing was ever checked.
 	LinkDetails map[string]LinkDetails `json:"link_details,omitempty"`
+	// Imports is keyed by the file's slash-separated path relative to the Work
+	// directory. Directories are never recorded.
+	Imports map[string]ImportRecord `json:"imports,omitempty"`
+}
+
+// ImportRecord says which Importer last wrote a file and what it wrote, which
+// is what allows that Importer, and no other, to replace it while unchanged.
+type ImportRecord struct {
+	// Importer is the qualified name plugin@marketplace/name.
+	Importer string `json:"importer"`
+	// RegistrationID is the source registration of the Importer's package, so a
+	// re-added marketplace does not inherit ownership.
+	RegistrationID string `json:"registration_id"`
+	// SHA256 is the lowercase hex digest of the content written.
+	SHA256 string `json:"sha256"`
+}
+
+func (r ImportRecord) validate(rel string) error {
+	if rel == "." || path.Clean(rel) != rel || !filepath.IsLocal(filepath.FromSlash(rel)) {
+		return fmt.Errorf("the path must be clean and relative to the Work")
+	}
+	if _, err := pluginid.ParseRef(r.Importer); err != nil {
+		return fmt.Errorf("importer: %w", err)
+	}
+	if err := pluginid.ValidateRegistrationID(r.RegistrationID); err != nil {
+		return fmt.Errorf("registration_id: %w", err)
+	}
+	if err := pluginid.ValidateHexDigest(r.SHA256); err != nil {
+		return fmt.Errorf("sha256: %w", err)
+	}
+	return nil
 }
 
 // WorkSection is the core-governed "work" object. Plugins never write here.
@@ -97,7 +137,7 @@ func Read(path string) (*State, error) {
 }
 
 // Decode parses work-state.json bytes without touching the filesystem. It
-// accepts schema 1 through 4 and rejects a structurally impossible document (an
+// accepts schema 1 through 5 and rejects a structurally impossible document (an
 // unsupported schema version, or a schema-1 document that is archived or
 // carries archived_at).
 func Decode(data []byte) (*State, error) {
@@ -124,7 +164,7 @@ func Decode(data []byte) (*State, error) {
 	return &s, nil
 }
 
-// Write validates s, forces schema 4, and writes it to path atomically.
+// Write validates s, forces schema 5, and writes it to path atomically.
 func Write(path string, s *State) error {
 	return WriteContext(context.Background(), path, s)
 }
@@ -169,7 +209,7 @@ func (s *State) Archive(now time.Time) {
 	s.Work.LastAccessedAt = ts
 }
 
-// Validate enforces the schema constraints. It accepts schema 1 through 4; the
+// Validate enforces the schema constraints. It accepts schema 1 through 5; the
 // schema-2 rules (archived_at present iff status == "archived") also hold for
 // a schema-1 document, which is always in-progress with no archived_at. The
 // schema-3 rule (slug and branch_convention present iff start_mode !=
@@ -237,6 +277,14 @@ func (s *State) Validate() error {
 	for key, d := range s.LinkDetails {
 		if err := d.validate(); err != nil {
 			return fmt.Errorf("work-state: link_details[%q]: %w", key, err)
+		}
+	}
+	if s.Imports != nil && s.Schema < schemaImports {
+		return fmt.Errorf("work-state: imports requires schema >= %d", schemaImports)
+	}
+	for rel, r := range s.Imports {
+		if err := r.validate(rel); err != nil {
+			return fmt.Errorf("work-state: imports[%q]: %w", rel, err)
 		}
 	}
 	return nil

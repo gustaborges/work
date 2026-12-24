@@ -19,8 +19,8 @@ allow replacements without the guarantees that make them safe.
 
 ## Phase 2: Foundational
 
-- [ ] T003 [P] In internal/work/state.go add `Imports map[string]ImportRecord` (`imports`, omitempty), raise `Schema` to 5, validate per data-model.md (including no `imports` below schema 5) and update the package comment; cover round trip, schema 1–4 reads and each invalid field in internal/work/state_test.go
-- [ ] T004 [P] Update the schema expectations from 4 to 5 in tests/integration/f1_regression_test.go, tests/integration/status_purity_test.go tests/integration/resume_test.go, tests/integration/start_modes_test.go and tests/integration/start_by_plugin_starter_test.go
+- [X] T003 [P] In internal/work/state.go add `Imports map[string]ImportRecord` (`imports`, omitempty), raise `Schema` to 5, validate per data-model.md (including no `imports` below schema 5) and update the package comment; cover round trip, schema 1–4 reads and each invalid field in internal/work/state_test.go
+- [X] T004 [P] Update the schema expectations from 4 to 5 in tests/integration/f1_regression_test.go, tests/integration/status_purity_test.go tests/integration/resume_test.go, tests/integration/start_modes_test.go and tests/integration/start_by_plugin_starter_test.go
 
 **Checkpoint**: `go test ./...` passes; behavior is unchanged apart from the schema number.
 
