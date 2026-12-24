@@ -48,7 +48,8 @@ screens and the same reviewed operations as the commands above.
 
 ## Default lifecycle
 
-A fresh home installs `work-reference` once, through the normal pipeline.
+A fresh home installs `work-reference` and `github-issues` once, through the
+normal pipeline. Homes set up before `github-issues` existed add it explicitly.
 Registering a marketplace first, choosing an explicit (even empty) repository
 policy, disabling or removing the default are all remembered and never
 overridden by later runs or upgrades.

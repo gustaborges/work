@@ -200,6 +200,36 @@ including `--json=false`. All three commands leave your shell position unchanged
 See the [F6 validation guide](specs/007-on-demand-context/quickstart.md) for an
 offline fixture demonstration, failure scenarios and verification evidence.
 
+## Repository backlogs
+
+`work backlog [repository]` lists what there is to work on and starts a Work from
+the item you pick, through the ordinary `work start` journey. The repository is
+resolved as `start` does; with no argument it is the current checkout.
+
+Fresh installations include `github-issues@builtin`, which needs the `gh` CLI,
+authenticated, only when you browse. It offers open, assigned-to-me and
+unassigned issues of a github.com remote, newest first (GitHub search stops at
+1,000 results). If you set Work up earlier, opt in with
+`work plugin add github-issues@builtin`.
+
+Personalize and script it under `work repository backlog` (`--repository`
+selects another clone; read commands accept `--json` and change nothing):
+
+```sh
+work repository backlog view list
+work repository backlog item list github-issues@builtin/github-issues-backlog/open --limit 20
+echo '{"labels":["bug"]}' > bugs.json
+work repository backlog view add github-issues@builtin/github-issues-backlog custom-bugs --title Bugs --config bugs.json
+work repository backlog view prefer github-issues@builtin/github-issues-backlog/custom-bugs
+work repository backlog config show
+work repository backlog reset
+```
+
+With several github.com remotes, choose one with
+`provider set github-issues@builtin/github-issues-backlog --config FILE`, where
+the file holds `{"repository":"owner/name"}`. Plugin authors can add other
+trackers with the `backlog-provider` role.
+
 ## Shell integration (optional but recommended)
 
 Without integration, `work start` cannot move your shell into the new worktree — it
@@ -467,6 +497,10 @@ only a warning; it never rolls the Work back.
 | 54 | `administration-recovery-required` | pending or unsafe evidence prevents coherent administration |
 | 55 | `administration-cleanup-failed` | changes committed; rerun a mutating command to finish cleanup |
 | 56 | `administration-busy` | administration lock acquisition timed out |
+| 67 | `backlog-provider-failed` | a backlog provider call failed or returned an invalid page |
+| 68 | `backlog-unavailable` | no usable backlog provider or view |
+| 69 | `backlog-config-invalid` | rejected backlog setting |
+| 70 | `backlog-cursor-invalid` | continuation does not belong to the query |
 
 Existing plugin, repository and extension categories 26–49 retain their codes and
 tokens; see `internal/diag/diag.go` for the complete category inventory.
