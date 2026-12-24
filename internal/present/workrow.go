@@ -25,6 +25,8 @@ const (
 type Column struct {
 	Label, Status string
 	Tone          Tone
+	// URL is the address behind the row. It is never drawn or searched.
+	URL string
 }
 
 func (c Column) text() string { return strings.TrimSpace(c.Label + " " + c.Status) }

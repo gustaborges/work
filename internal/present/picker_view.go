@@ -2,6 +2,7 @@ package present
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -127,12 +128,17 @@ func (m *pickerModel) listHints() []pickerHint {
 	if count > 0 {
 		review = fmt.Sprintf("review %d", count)
 	}
-	return []pickerHint{
+	hints := []pickerHint{
 		{key: "↑ ↓", label: "move"}, {key: "Space", label: "toggle"},
 		{key: "Enter", label: review, inactive: count == 0},
 		{key: "/", label: "filter"}, {key: "i", label: "details"},
-		{key: "Esc", label: m.spec.ExitLabel},
 	}
+	if m.spec.Open != nil && slices.ContainsFunc(m.spec.Items, func(it PickerItem) bool {
+		return it.Column != nil && it.Column.URL != ""
+	}) {
+		hints = append(hints, pickerHint{key: openKey, label: "open link"})
+	}
+	return append(hints, pickerHint{key: "Esc", label: m.spec.ExitLabel})
 }
 
 func (m *pickerModel) countLine(total, first, end int) string {
@@ -167,7 +173,7 @@ func (m *pickerModel) listView() []string {
 	head = append(head, filter)
 	head = append(head, m.spacer()...)
 
-	hints := m.hintLines(m.listHints())
+	hints := append(m.noticeLines(m.notice), m.hintLines(m.listHints())...)
 	// The preview line is reserved only when some row has something to show.
 	previews, gap := false, 0
 	for _, it := range m.spec.Items {

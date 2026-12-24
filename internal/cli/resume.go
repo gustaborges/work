@@ -130,6 +130,7 @@ func runResume(cmd *cobra.Command, target string, jsonSet bool) error {
 			Filterable:       true,
 			Options:          opts,
 			Updates:          links.updates,
+			Open:             openLink,
 			Receipt:          func(o present.Option[worklist.WorkRow]) string { return o.Value.DisplayName },
 		})
 		// Nothing may still be writing the Work that is about to be resumed.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/gustaborges/work/internal/diag"
 	"github.com/gustaborges/work/internal/plugin"
+	"github.com/gustaborges/work/internal/pluginadmin"
 	"github.com/gustaborges/work/internal/projection"
 	"github.com/gustaborges/work/internal/registry"
 	"github.com/gustaborges/work/internal/work"
@@ -47,7 +48,7 @@ func TestLinkDirectExactReceiptAndProvenance(t *testing.T) {
 	if err := cmd.ExecuteContext(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if out.String() != "work: linked opaque-id scm.pull_request manual@m/linker\n" || ui.Len() != 0 {
+	if out.String() != "work: linked PR "+pluginadmin.SafeText(value)+"\n" || ui.Len() != 0 {
 		t.Fatal(out.String(), ui.String())
 	}
 	after, err := work.Read(path)

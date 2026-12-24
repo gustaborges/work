@@ -24,6 +24,9 @@ type SelectSpec[T any] struct {
 	// Updates, when set, changes option columns while the list is open. It is
 	// read until closed; the sender must not block on it once the list is gone.
 	Updates <-chan RowUpdate
+	// Open, when set, lets "o" open the focused row's Column.URL. It runs off
+	// the UI loop and returns a notice to show, or "".
+	Open func(url string) string
 }
 
 type selectModel[T any] struct {
@@ -47,6 +50,8 @@ type selectModel[T any] struct {
 	state   listState
 	chosen  int // index into spec.Options; -1 until chosen
 	receipt string
+	// notice reports on the last "o" until the next key press.
+	notice string
 }
 
 func newSelectModel[T any](io IO, spec SelectSpec[T]) selectModel[T] {
@@ -113,12 +118,15 @@ func (m selectModel[T]) listChrome() ([]string, []string) {
 		if m.spec.Filterable {
 			hints = append(hints, keyHint{key: "/", label: "filter"})
 		}
+		if m.opens() {
+			hints = append(hints, keyHint{key: openKey, label: "open link"})
+		}
 		hints = append(hints, keyHint{key: "q/esc", label: "quit"})
 	}
 	if len(m.tabs) > 1 {
 		hints = append([]keyHint{{key: "←/→", label: "switch"}}, hints...)
 	}
-	foot := m.footer(hints)
+	foot := append(m.noticeLines(m.notice), m.footer(hints)...)
 	if m.spec.Description != "" {
 		desc := strings.Split(m.th.Muted.Render(Wrap(m.spec.Description, m.w)), "\n")
 		entryHeight := 1
@@ -133,6 +141,13 @@ func (m selectModel[T]) listChrome() ([]string, []string) {
 		head = append(head, "")
 	}
 	return head, foot
+}
+
+// opens reports whether any option has a link "o" could open.
+func (m selectModel[T]) opens() bool {
+	return m.spec.Open != nil && slices.ContainsFunc(m.spec.Options, func(o Option[T]) bool {
+		return o.Column != nil && o.Column.URL != ""
+	})
 }
 
 func (m selectModel[T]) Init() tea.Cmd { return m.listen() }
@@ -178,7 +193,15 @@ func (m selectModel[T]) Update(msg tea.Msg) (stepModel, tea.Cmd) {
 	case RowUpdate:
 		m.apply(msg)
 		return m, m.listen()
+	case openedMsg:
+		m.notice = msg.notice
+		m.refilter()
+		return m, nil
 	case tea.KeyPressMsg:
+		if m.notice != "" {
+			m.notice = ""
+			m.refilter()
+		}
 		return m.handleKey(msg)
 	case tea.PasteMsg:
 		if m.filtering {
@@ -234,6 +257,13 @@ func (m selectModel[T]) handleKey(key tea.KeyPressMsg) (stepModel, tea.Cmd) {
 		}
 	case "enter":
 		return m.choose()
+	case openKey:
+		if m.spec.Open != nil && m.cursor < len(m.visible) {
+			notice, cmd := openRow(m.spec.Open, m.spec.Options[m.visible[m.cursor]].Column)
+			m.notice = notice
+			m.refilter()
+			return m, cmd
+		}
 	case "up", "k":
 		m.move(-1)
 	case "down", "j":

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gustaborges/work/internal/plugin"
+	"github.com/gustaborges/work/internal/pluginadmin"
 	"github.com/gustaborges/work/internal/registry"
 	"github.com/gustaborges/work/internal/work"
 	"github.com/gustaborges/work/internal/workhome"
@@ -127,7 +128,7 @@ func TestLinkOutputAndNoExecutableContract(t *testing.T) {
 		var out, ui bytes.Buffer
 		cmd.Stdout = &out
 		cmd.Stderr = &ui
-		if err := cmd.Run(); err != nil || ui.Len() != 0 || out.String() != "work: linked opaque-id scm.pull_request manual@m/linker\n" {
+		if err := cmd.Run(); err != nil || ui.Len() != 0 || out.String() != "work: linked Pull request "+pluginadmin.SafeText(value)+"\n" {
 			t.Fatal(err, out.String(), ui.String())
 		}
 		actual, err := work.Read(path)

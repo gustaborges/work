@@ -225,7 +225,8 @@ saved values (`not checked, last seen …`) and the command exits `67` after sav
 everything that worked. Refresh never runs Importers.
 
 The `work resume` and `work archive` lists show the same label and status in a
-right-hand column that the filter searches. They open without waiting for any
+right-hand column that the filter searches. Press `o` to open the focused Work's link in the
+browser. They open without waiting for any
 plugin and recheck stale links in place while open. Two settings in
 `~/.work/config/work.json` control this:
 

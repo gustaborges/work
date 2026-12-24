@@ -116,6 +116,9 @@ type PickerSpec struct {
 	// Updates, when set, changes item columns while the picker is open. It is
 	// read until closed; the sender must not block on it once the picker is gone.
 	Updates <-chan RowUpdate
+	// Open, when set, lets "o" on the list open the focused item's Column.URL.
+	// It runs off the UI loop and returns a notice to show, or "".
+	Open func(url string) string
 }
 
 // PickerResult is an accepted selection.
@@ -166,6 +169,8 @@ type pickerModel struct {
 
 	done, cancelled bool
 	fatal           error
+	// notice reports on the last "o" until the next key press.
+	notice string
 }
 
 func newPickerModel(pio IO, spec PickerSpec) (*pickerModel, error) {
@@ -282,6 +287,8 @@ func (m *pickerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case RowUpdate:
 		m.apply(v)
 		return m, waitForRow(m.spec.Updates)
+	case openedMsg:
+		m.notice = v.notice
 	case tea.PasteMsg:
 		if m.pos().screen == pickerList && m.filtering {
 			m.setQuery(m.query + collapseToLine(v.Content))
@@ -290,6 +297,7 @@ func (m *pickerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.done || m.cancelled {
 			return m, nil
 		}
+		m.notice = ""
 		key := v.String()
 		if key == "ctrl+c" {
 			return m, m.cancel()
@@ -360,6 +368,12 @@ func (m *pickerModel) updateList(key, text string) tea.Cmd {
 		m.move(len(m.spec.Items))
 	case "/":
 		m.filtering = true
+	case openKey:
+		if i, ok := m.focused(); ok && m.spec.Open != nil {
+			notice, cmd := openRow(m.spec.Open, m.spec.Items[i].Column)
+			m.notice = notice
+			return cmd
+		}
 	case "space", " ":
 		if i, ok := m.focused(); ok {
 			if m.spec.Items[i].Unavailable {

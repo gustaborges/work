@@ -92,6 +92,11 @@ Needs only Phase 2 (protocol fixed), so it can run alongside Phases 3 and 4.
 - [X] T041 Update ai-skills/work-cli-plugin-builder/references/*.md and templates/ for the batch protocol, `describe`, `refresh:requested`, `scm.*` keys and `base_commit`; run `go generate ./ai-skills/...`, review the diff, then `make skill-lock` (AGENTS.md rule)
 - [X] T042 Run specs/011-link-descriptions/quickstart.md under a temporary HOME, then `make test`, `make lint` and the MKT tests; record results, including native Windows/macOS as pending CI, in specs/011-link-descriptions/validation.md
 
+## Phase 8: Open links and `work link` wording
+
+- [X] T043 Add internal/browser and the `o` key to both lists (internal/present, internal/cli), with tests (FR-029)
+- [X] T044 Reword `work link` in internal/cli/link.go and context_shared.go, update its tests, and MKT manual descriptions (github 2.0.1) (FR-030)
+
 ## Dependencies
 
 ```text

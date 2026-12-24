@@ -47,3 +47,8 @@ the saved value stays.
 - Archive keeps dirty Works first; its old preview line ("Opened …") is removed, since line 2
   shows the time. The review and follow-up screens are unchanged.
 - Receipts are unchanged.
+- `o` on either list opens the address of the row's link (the first listed key with a value,
+  described or not). Ignored on details and review screens; typed while filtering. The
+  `o open link` hint shows when any row has a link.
+- A notice above the hints clears on the next key: `no link to open`, `not a web address: <value>`,
+  or `could not open a browser; the link is` followed by the whole address.

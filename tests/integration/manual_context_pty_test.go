@@ -42,7 +42,7 @@ func TestManualLinkJourney(t *testing.T) {
 			cmd.Dir = filepath.Join(dir, "worktree")
 			c := startConsole(t, pty.Winsize{Rows: 24, Cols: 80}, cmd)
 			if mode == "both-omitted" || mode == "cancel-selection" {
-				c.expect("Choose a Linker")
+				c.expect("What do you want to link?")
 				c.expect("manual-suite@suite/linker")
 				if mode == "cancel-selection" {
 					c.send("\x1b")
@@ -51,12 +51,12 @@ func TestManualLinkJourney(t *testing.T) {
 				}
 			}
 			if mode == "both-omitted" || mode == "value-omitted" || mode == "cancel-value" {
-				c.expect("Link value")
+				c.expect("Paste its address or reference")
 				if mode == "cancel-value" {
 					c.send("\x1b")
 				} else {
 					c.send("\r")
-					c.expect("enter a non-empty value")
+					c.expect("enter the address or reference")
 					c.send("private-interactive-value")
 					c.send("\r")
 				}
@@ -75,20 +75,17 @@ func TestManualLinkJourney(t *testing.T) {
 				if code != 0 {
 					t.Fatal(code, c.screen())
 				}
-				if !strings.Contains(c.screen(), "work: linked ") || strings.Contains(c.screen(), "private-") {
+				if !strings.Contains(c.screen(), "work: linked ") || !strings.Contains(c.screen(), "private-") {
 					t.Fatal(c.screen())
 				}
-				if strings.Contains(c.screen(), "enter a non-empty value") {
+				if strings.Contains(c.screen(), "enter the address or reference") {
 					t.Fatal("rejected field error survived acceptance", c.screen())
 				}
-				if (mode == "direct" || mode == "value-omitted") && strings.Contains(c.snapshot(), "Choose a Linker") {
+				if (mode == "direct" || mode == "value-omitted") && strings.Contains(c.snapshot(), "What do you want to link?") {
 					t.Fatal("explicit provider was prompted again")
 				}
-				if mode == "direct" && strings.Contains(c.snapshot(), "Link value") {
+				if mode == "direct" && strings.Contains(c.snapshot(), "Paste its address or reference") {
 					t.Fatal("direct value was prompted again")
-				}
-				if mode != "direct" && !strings.Contains(c.screen(), "value supplied") {
-					t.Fatal(c.screen())
 				}
 				st, err := work.Read(path)
 				if err != nil || !strings.HasPrefix(st.Links["scm.pull_request"], "private-") {
@@ -110,7 +107,7 @@ func TestManualContextGeometry(t *testing.T) {
 			cmd.Env = h.env
 			cmd.Dir = h.dir
 			c := startConsole(t, size, cmd)
-			c.expect("Choose a Linker")
+			c.expect("What do you want to link?")
 			c.expect("manual-suite@alternate/linker")
 			c.expect("manual-suite@manual/linker")
 			assertNoLineExceeds(t, c.screen(), int(size.Cols))
@@ -121,9 +118,9 @@ func TestManualContextGeometry(t *testing.T) {
 			c.send("/@manual/")
 			c.expect("@manual/")
 			c.send("\r")
-			c.expect("Link value")
+			c.expect("Paste its address or reference")
 			c.send("\r")
-			c.expect("enter a non-empty value")
+			c.expect("enter the address or reference")
 			c.send("private-geometry-value\r")
 			if code := c.wait(); code != 0 {
 				t.Fatal(code, c.screen())
@@ -131,7 +128,7 @@ func TestManualContextGeometry(t *testing.T) {
 			// Replay the final screen at the resized dimensions.
 			c.rows, c.cols = 24, 80
 			screen := c.screen()
-			if !strings.Contains(screen, "value supplied") || !strings.Contains(screen, "manual-suite@manual/linker") || strings.Contains(screen, "private-geometry-value") || strings.Contains(screen, "enter a non-empty value") {
+			if !strings.Contains(screen, "private-geometry-value") || strings.Contains(screen, "enter the address or reference") {
 				t.Fatal(screen)
 			}
 		})
@@ -212,9 +209,9 @@ func TestManualSelectionRevalidated(t *testing.T) {
 			cmd.Dir = h.dir
 			c := startConsole(t, pty.Winsize{Rows: 24, Cols: 80}, cmd)
 			if command == "link" {
-				c.expect("Choose a Linker")
+				c.expect("What do you want to link?")
 				c.send("\r")
-				c.expect("Link value")
+				c.expect("Paste its address or reference")
 			} else {
 				c.expect("Import context")
 				c.send(" \r")

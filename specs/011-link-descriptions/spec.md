@@ -77,6 +77,8 @@ saved values render at once, and new values replace them without rows moving.
    unfinished run is cancelled without an error and finished results remain saved.
 7. **Given** the archive list, **When** the user filters by `merged`, **Then** only Works whose
    displayed status contains it remain.
+8. **Given** a focused Work with a link, **When** the user presses `o` on either list, **Then**
+   its address opens in the browser and the list stays as it was.
 
 ---
 
@@ -199,6 +201,16 @@ draft, merged and closed pull request, a branch with none, and a branch with no 
 - **FR-019**: Background failures MUST NOT interrupt the list or print over it.
 - **FR-020**: Displayed status text MUST be searchable by the list filter.
 - **FR-021**: Under 65 columns the label and status MUST move to line 2 on both screens.
+
+- **FR-029**: On both lists `o` MUST open the focused row's link in the browser, only for
+  `http` and `https` addresses, without closing the list. When it cannot, the list MUST say why,
+  showing the whole address if no browser could be started.
+
+### Adding a link
+
+- **FR-030**: Interactive `work link` MUST name what is being linked (the Linker's display name)
+  before the Linker itself, and confirm with that name and the value. This replaces the redacted
+  `value supplied` receipt of spec 007.
 
 ### Targets and settings
 

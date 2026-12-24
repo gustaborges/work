@@ -8,6 +8,7 @@ import (
 	"github.com/gustaborges/work/internal/config"
 	"github.com/gustaborges/work/internal/diag"
 	"github.com/gustaborges/work/internal/extension"
+	"github.com/gustaborges/work/internal/pluginadmin"
 	"github.com/gustaborges/work/internal/present"
 	"github.com/gustaborges/work/internal/projection"
 	"github.com/gustaborges/work/internal/reconcile"
@@ -121,12 +122,26 @@ func noManualCandidates(role string) error {
 	return diag.Newf(diag.NoEligibleComponent, "no manual %s is available; install or enable a package declaring a manual %s", role, role).WithHint("Inspect installed packages with `work plugin list`.")
 }
 
-// manualOptions keeps qualified identities in the primary visible column.
+// linkName is what a Linker links, in the user's words.
+func linkName(c registry.Component) string {
+	if c.Manual == nil || c.Manual.DisplayName == "" {
+		return c.QualifiedName()
+	}
+	return pluginadmin.SafeText(c.Manual.DisplayName)
+}
+
+// manualOptions leads with what can be linked. The Linker's qualified name
+// follows, telling apart two plugins that offer the same link.
 func manualOptions(choices []extension.Decision) []present.Option[registry.Component] {
 	options := make([]present.Option[registry.Component], len(choices))
 	for i, d := range choices {
 		c := d.Component
-		options[i] = present.Option[registry.Component]{Value: c, Primary: c.QualifiedName(), Secondary: c.Manual.DisplayName + " — " + c.Manual.Description}
+		detail := c.QualifiedName()
+		if c.Manual.Description != "" {
+			// The name leads: a narrow row is truncated from the right.
+			detail += " · " + pluginadmin.SafeText(c.Manual.Description)
+		}
+		options[i] = present.Option[registry.Component]{Value: c, Primary: linkName(c), Secondary: detail}
 	}
 	return options
 }

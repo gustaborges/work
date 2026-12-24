@@ -1,4 +1,4 @@
-# Manual association is exact, value-free, and never launches the provider.
+# Manual association is exact, names what was linked, and never launches the provider.
 env WS=$WORK/workspace
 mkdir $WS
 gitrepo src
@@ -9,8 +9,7 @@ env WORK_FIXTURE_LOG=$WORK/launches.jsonl
 workid $WS/in-progress/src_topic/work-state.json ID
 cd $WS/in-progress/src_topic/worktree
 exec work link manual-suite@manual/linker ' exact $literal; value '
-stdout '^work: linked .* scm.pull_request manual-suite@manual/linker\n$'
-! stdout 'literal'
+stdout '^work: linked Pull request  exact \$literal; value \n$'
 ! stderr .
 exec work status --json
 stdout '"scm.pull_request":" exact \$literal; value "'
@@ -36,7 +35,7 @@ cd $WS/in-progress/src_topic/worktree
 stderr 'manual-component-ambiguous'
 stderr 'manual-suite@alternate/linker, manual-suite@manual/linker'
 exec work link manual-suite@alternate/linker replacement
-stdout 'scm.pull_request manual-suite@alternate/linker'
+stdout '^work: linked Pull request replacement\n$'
 ! exists $WORK/launches.jsonl
 cd $WORK
 ! exec work link manual-suite@manual/linker value

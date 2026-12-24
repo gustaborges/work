@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gustaborges/work/internal/adminstate"
+	"github.com/gustaborges/work/internal/browser"
 	"github.com/gustaborges/work/internal/config"
 	"github.com/gustaborges/work/internal/diag"
 	"github.com/gustaborges/work/internal/linkrefresh"
@@ -55,13 +57,15 @@ func (r linkRow) column(keys []string) present.Column {
 			continue
 		}
 		d := state.Details
-		if d.Label == "" && d.Status == nil {
-			if r.pending[key] {
-				return present.Column{Label: pendingLabel}
-			}
-			return present.Column{}
+		var column present.Column
+		switch {
+		case d.Label != "" || d.Status != nil:
+			column = linkColumn(d)
+		case r.pending[key]:
+			column.Label = pendingLabel
 		}
-		return linkColumn(d)
+		column.URL = state.Value
+		return column
 	}
 	for _, key := range keys {
 		if r.pending[key] {
@@ -77,6 +81,22 @@ func linkColumn(d work.LinkDetails) present.Column {
 		c.Status, c.Tone = pluginadmin.SafeText(d.Status.Text), present.Tone(d.Status.Tone)
 	}
 	return c
+}
+
+// openLink opens a row's link and words what went wrong. When no browser can be
+// started the address is shown so it can be copied.
+func openLink(address string) string {
+	return openNotice(address, browser.Open(address))
+}
+
+func openNotice(address string, err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, browser.ErrNotWebAddress):
+		return "not a web address: " + pluginadmin.SafeText(address)
+	}
+	return "could not open a browser; the link is\n" + pluginadmin.SafeText(address)
 }
 
 // startListLinks computes the column of each row from its saved link and starts

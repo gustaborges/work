@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gustaborges/work/internal/pluginadmin"
 	"github.com/gustaborges/work/seed"
 	fixtures "github.com/gustaborges/work/tests/fixtures/plugins"
 )
@@ -105,7 +106,7 @@ func TestManualContextStreams(t *testing.T) {
 				h.env = append(h.env, "TERM=dumb")
 			}
 			out, ui := h.run(t, h.dir, 0, "link", "manual-suite@manual/linker", value)
-			if out != "work: linked "+h.id+" scm.pull_request manual-suite@manual/linker\n" || ui != "" {
+			if out != "work: linked Pull request "+pluginadmin.SafeText(value)+"\n" || ui != "" {
 				t.Fatal(out, ui)
 			}
 			out, ui = h.run(t, h.dir, 0, "status")

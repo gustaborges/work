@@ -143,6 +143,7 @@ func chooseArchive(ctx context.Context, pio present.IO, home workhome.Home, cfg 
 	result, err := present.Picker(ctx, pio, present.PickerSpec{
 		Title: "Archive Works", Noun: "active", NounOne: "active", ExitLabel: "cancel",
 		Items: items, Direct: direct, Review: review, Updates: links.updates,
+		Open: openLink,
 	})
 	if err != nil {
 		return archiveChoice{}, err
