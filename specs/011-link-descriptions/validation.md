@@ -41,7 +41,7 @@ GitHub accepted it and a missing pull request came back as an error on its own i
 
 ## Not verified
 
-- Native Windows and macOS test runs: pending CI. The PTY tests are Unix-only.
+- Native Windows and macOS were not run locally. CI passed on both (and Linux) for PR #67 at c7b8943; the PTY tests are Unix-only, so they did not run on Windows.
 - A real push and pull request on GitHub, and the REST fallback against the real API.
 
 ## Differences from the task list
