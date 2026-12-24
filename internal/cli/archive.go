@@ -25,6 +25,7 @@ func newArchiveCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "archive [WORK...]",
 		Short:         "Archive one or more Works, preserving their context",
+		Long:          "Archive one or more Works, preserving their context.\n\nEach WORK is a Work id or a path inside a Work.",
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -120,7 +121,9 @@ func runArchive(cmd *cobra.Command, args []string, f archiveFlags) error {
 		}
 		var unknown, archivedIDs int
 		seen := map[string]bool{}
-		for _, id := range args {
+		known := knownWork(all)
+		for _, arg := range args {
+			id := workIDFor(known, arg)
 			if seen[id] {
 				continue
 			}
@@ -171,7 +174,7 @@ func runArchive(cmd *cobra.Command, args []string, f archiveFlags) error {
 		if err != nil {
 			return diag.Wrap(diag.BootstrapFailed, err, "cannot read the lookup index")
 		}
-		choice, err := chooseArchive(ctx, pio, active, rows, f.forceDirty)
+		choice, err := chooseArchive(ctx, pio, home, cfg, active, rows, f.forceDirty)
 		if err != nil {
 			return err
 		}

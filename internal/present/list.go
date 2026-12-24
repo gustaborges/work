@@ -28,7 +28,7 @@ func optionHeights[T any](opts []Option[T], visible []int) []int {
 	out := make([]int, len(visible))
 	for i, idx := range visible {
 		out[i] = 1
-		if opts[idx].Secondary != "" {
+		if opts[idx].Secondary != "" || opts[idx].Column != nil {
 			out[i]++
 		}
 	}
@@ -38,10 +38,15 @@ func optionHeights[T any](opts []Option[T], visible []int) []int {
 // Option is one selectable value. present sees only the presentation strings and
 // an opaque Value; the CLI maps Value back to its domain object (data-model §2).
 type Option[T any] struct {
+	// ID names the option in row updates; only lists that receive them need it.
+	ID        string
 	Value     T
 	Primary   string // identity line
 	Secondary string // optional metadata line; truncated before Primary
 	Group     string // optional; when the spec is Grouped this becomes a tab
+	// Column, when non-nil, lays the option out as a Work row: Primary with the
+	// column at its right and Secondary below.
+	Column *Column
 }
 
 type listState int
@@ -74,14 +79,18 @@ func matchesFilter[T any](o Option[T], needle string) bool {
 	if needle == "" {
 		return true
 	}
-	hay := strings.ToLower(o.Primary + " " + o.Secondary)
+	hay := o.Primary + " " + o.Secondary
+	if o.Column != nil {
+		hay += " " + o.Column.text()
+	}
+	hay = strings.ToLower(hay)
 	return strings.Contains(hay, strings.ToLower(needle))
 }
 
 // anySecondary reports whether the collection needs multiline spacing.
 func anySecondary[T any](opts []Option[T]) bool {
 	for _, o := range opts {
-		if o.Secondary != "" {
+		if o.Secondary != "" || o.Column != nil {
 			return true
 		}
 	}

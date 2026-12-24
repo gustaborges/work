@@ -7,8 +7,8 @@ import (
 
 func TestValidKey(t *testing.T) {
 	valid := []string{
-		"github.pull_request",
-		"github.pull_request.number",
+		"scm.pull_request",
+		"scm.pull_request.number",
 		"a1.b2",
 		"plugin.acme-tools.build_id",
 		"plugin.acme.x.y",
@@ -20,24 +20,24 @@ func TestValidKey(t *testing.T) {
 	}
 
 	invalid := map[string]string{
-		"":                      "empty",
-		"github":                "single segment",
-		"GitHub.pr":             "uppercase",
-		"github.Pull":           "uppercase segment",
-		"github.pull-request":   "hyphen in public key",
-		"github..pr":            "empty segment",
-		".github.pr":            "leading dot",
-		"github.pr.":            "trailing dot",
-		"github.1pr":            "segment starting with a digit",
-		"plugin.x":              "plugin. prefix without a local part",
-		"plugin.":               "plugin. prefix with nothing",
-		"plugin.acme.":          "empty local",
-		"plugin.acme..x":        "empty local segment",
-		"work.slug":             "reserved work namespace",
-		"work.anything.else":    "reserved work namespace, deep",
-		"plugin.acme.Bad":       "uppercase local",
-		"github.pull request":   "space",
-		"github.pull_request:x": "colon",
+		"":                    "empty",
+		"github":              "single segment",
+		"GitHub.pr":           "uppercase",
+		"github.Pull":         "uppercase segment",
+		"github.pull-request": "hyphen in public key",
+		"github..pr":          "empty segment",
+		".github.pr":          "leading dot",
+		"github.pr.":          "trailing dot",
+		"github.1pr":          "segment starting with a digit",
+		"plugin.x":            "plugin. prefix without a local part",
+		"plugin.":             "plugin. prefix with nothing",
+		"plugin.acme.":        "empty local",
+		"plugin.acme..x":      "empty local segment",
+		"work.slug":           "reserved work namespace",
+		"work.anything.else":  "reserved work namespace, deep",
+		"plugin.acme.Bad":     "uppercase local",
+		"github.pull request": "space",
+		"scm.pull_request:x":  "colon",
 	}
 	for k, why := range invalid {
 		if err := ValidKey(k); err == nil {
@@ -53,13 +53,13 @@ func TestValidatePublished(t *testing.T) {
 		key   string
 		ok    bool
 	}{
-		{"public key, any owner", "acme", "github.pull_request", true},
+		{"public key, any owner", "acme", "scm.pull_request", true},
 		{"own private key", "acme-tools", "plugin.acme-tools.build_id", true},
 		{"own private key with deep local", "acme", "plugin.acme.a.b", true},
 		{"foreign private key", "acme", "plugin.other.x", false},
 		{"private key of a prefix of the owner", "acme", "plugin.acme-tools.x", false},
 		{"dotted owner cannot own private keys", "foo.bar", "plugin.foo.bar.x", false},
-		{"dotted owner may publish public keys", "foo.bar", "github.pull_request", true},
+		{"dotted owner may publish public keys", "foo.bar", "scm.pull_request", true},
 		{"invalid grammar", "acme", "GitHub.pr", false},
 		{"reserved namespace", "acme", "work.slug", false},
 		{"empty owner cannot own private keys", "", "plugin.acme.x", false},
@@ -85,7 +85,7 @@ func TestValidLinkValue(t *testing.T) {
 }
 
 func TestFacts(t *testing.T) {
-	want := []string{"worktree_path", "start_mode", "branch", "base_branch", "slug"}
+	want := []string{"worktree_path", "start_mode", "branch", "base_branch", "base_commit", "slug"}
 	if !slices.Equal(Facts, want) {
 		t.Errorf("Facts = %v, want %v", Facts, want)
 	}

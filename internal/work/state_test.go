@@ -71,7 +71,7 @@ func TestValidateRejects(t *testing.T) {
 		"contribution with slug/convention present": func(s *State) { s.Work.StartMode = "contribution" },
 		"unknown start_mode":                        func(s *State) { s.Work.StartMode = "rebase" },
 		"bad timestamp":                             func(s *State) { s.Work.CreatedAt = "yesterday" },
-		"unsupported schema":                        func(s *State) { s.Schema = 4 },
+		"unsupported schema":                        func(s *State) { s.Schema = 5 },
 		"archived without archived_at":              func(s *State) { s.Schema = 2; s.Work.Status = "archived" },
 		"archived_at without archived status":       func(s *State) { s.Schema = 2; s.Work.ArchivedAt = "2026-09-06T18:22:00Z" },
 	}
@@ -94,8 +94,8 @@ func TestWriteReadRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
-	// A schema-1 document is upgraded to schema 3 in place on the first write.
-	if out.Work != in.Work || out.Schema != 3 {
+	// An older document is upgraded to the current schema on the first write.
+	if out.Work != in.Work || out.Schema != 4 {
 		t.Errorf("round trip mismatch: %+v vs %+v (schema %d)", out.Work, in.Work, out.Schema)
 	}
 
@@ -128,9 +128,9 @@ func TestDecodeSchemaRules(t *testing.T) {
 	}
 
 	// Unsupported schema version.
-	future := strings.Replace(schemaExample, `"schema": 1`, `"schema": 4`, 1)
+	future := strings.Replace(schemaExample, `"schema": 1`, `"schema": 5`, 1)
 	if _, err := Decode([]byte(future)); err == nil {
-		t.Error("Decode: want error on schema 4")
+		t.Error("Decode: want error on schema 5")
 	}
 }
 
@@ -194,7 +194,7 @@ func TestArchivedRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
-	if out.Schema != 3 || out.Work.Status != StatusArchived {
+	if out.Schema != 4 || out.Work.Status != StatusArchived {
 		t.Fatalf("archived snapshot: schema %d status %q", out.Schema, out.Work.Status)
 	}
 	if out.Work.ArchivedAt != "2026-09-06T18:22:00Z" || out.Work.LastAccessedAt != "2026-09-06T18:22:00Z" {

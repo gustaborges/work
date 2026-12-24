@@ -35,8 +35,9 @@ const InstallModeCopy = "copy"
 const DigestPackageV1 = "work-package-v1"
 
 // Component is one registered component. Identity is (Provider, Name). The
-// activation fields (On, Manual, Inputs, Key, Discover) are recorded for
-// Importers and Linkers.
+// activation fields (On, Manual, Inputs, Key, Discover, Describe) are recorded
+// for Importers and Linkers. A Linker's description inputs stay in Describe,
+// apart from the discovery inputs in Inputs.
 type Component struct {
 	Revision     string            `json:"-"` // transient package baseline captured by adminstate.Read
 	Provider     pluginid.Provider `json:"provider"`
@@ -55,6 +56,7 @@ type Component struct {
 	Inputs   []string              `json:"inputs,omitempty"` // importer inputs, or a linker's discover.inputs
 	Key      string                `json:"key,omitempty"`
 	Discover *plugin.Discover      `json:"discover,omitempty"`
+	Describe *plugin.Describe      `json:"describe,omitempty"`
 }
 
 // Ref is the component's fully qualified contribution identity.

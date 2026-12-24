@@ -35,7 +35,7 @@ func subject(mode string, links map[string]string, meta map[string]any) Subject 
 
 func linker(name string, automatic bool, on []plugin.Subscription, inputs ...string) registry.Component {
 	return registry.Component{
-		Provider: installfx.P("acme"), Name: name, Role: plugin.RoleLinker, Key: "github.pull_request", Entrypoint: "e",
+		Provider: installfx.P("acme"), Name: name, Role: plugin.RoleLinker, Key: "scm.pull_request", Entrypoint: "e",
 		Discover: &plugin.Discover{Automatic: automatic, On: on}, Inputs: inputs,
 	}
 }
@@ -74,11 +74,11 @@ func TestEligibleTruthTable(t *testing.T) {
 		{"restricted to another starter", importer("i", []plugin.Subscription{{Event: plugin.EventStartFinalized, Starters: []string{"else"}}}), subject("new", nil, nil), false},
 		{"any listed starter matches", importer("i", []plugin.Subscription{{Event: plugin.EventStartFinalized, Starters: []string{"else", "pr-starter"}}}), subject("new", nil, nil), true},
 		{"importer without on", importer("i", nil), subject("new", nil, nil), false},
-		{"required link present", importer("i", startFinalized, "link:github.pull_request"), subject("new", map[string]string{"github.pull_request": "u"}, nil), true},
-		{"required link absent", importer("i", startFinalized, "link:github.pull_request"), subject("new", nil, nil), false},
-		{"optional link absent", importer("i", startFinalized, "link:github.pull_request:optional"), subject("new", nil, nil), true},
-		{"required meta present", importer("i", startFinalized, "meta:github.pull_request.number"), subject("new", nil, map[string]any{"github.pull_request.number": 1}), true},
-		{"required meta absent", importer("i", startFinalized, "meta:github.pull_request.number"), subject("new", nil, nil), false},
+		{"required link present", importer("i", startFinalized, "link:scm.pull_request"), subject("new", map[string]string{"scm.pull_request": "u"}, nil), true},
+		{"required link absent", importer("i", startFinalized, "link:scm.pull_request"), subject("new", nil, nil), false},
+		{"optional link absent", importer("i", startFinalized, "link:scm.pull_request:optional"), subject("new", nil, nil), true},
+		{"required meta present", importer("i", startFinalized, "meta:scm.pull_request.number"), subject("new", nil, map[string]any{"scm.pull_request.number": 1}), true},
+		{"required meta absent", importer("i", startFinalized, "meta:scm.pull_request.number"), subject("new", nil, nil), false},
 		{"required slug in new mode", importer("i", startFinalized, "work:slug"), subject("new", nil, nil), true},
 		{"required slug in contribution mode", importer("i", startFinalized, "work:slug"), subject("contribution", nil, nil), false},
 		{"optional slug in contribution mode", importer("i", startFinalized, "work:slug:optional"), subject("contribution", nil, nil), true},
@@ -126,19 +126,19 @@ func TestEligibleOrderIsBytewiseAndIgnoresRegistryOrder(t *testing.T) {
 
 func TestEligibleDeliversOnlyResolvedInputsByBareKey(t *testing.T) {
 	c := importer("i", startFinalized,
-		"link:github.pull_request", "work:start_mode:optional", "work:slug:optional",
-		"meta:github.pull_request.number:optional", "meta:missing.key:optional")
+		"link:scm.pull_request", "work:start_mode:optional", "work:slug:optional",
+		"meta:scm.pull_request.number:optional", "meta:missing.key:optional")
 	reg := installfx.Reg(nil, c)
-	subj := subject("contribution", map[string]string{"github.pull_request": "https://x"}, map[string]any{"github.pull_request.number": float64(7)})
+	subj := subject("contribution", map[string]string{"scm.pull_request": "https://x"}, map[string]any{"scm.pull_request.number": float64(7)})
 
 	got := Eligible(reg, plugin.RoleImporter, plugin.EventStartFinalized, subj)
 	if len(got) != 1 {
 		t.Fatalf("eligible = %v", names(got))
 	}
 	want := map[string]any{
-		"github.pull_request":        "https://x",
-		"start_mode":                 "contribution",
-		"github.pull_request.number": float64(7),
+		"scm.pull_request":        "https://x",
+		"start_mode":              "contribution",
+		"scm.pull_request.number": float64(7),
 	}
 	if len(got[0].Inputs) != len(want) {
 		t.Fatalf("inputs = %v, want %v", got[0].Inputs, want)
@@ -166,9 +166,23 @@ func TestEligibleWorkFacts(t *testing.T) {
 	}
 }
 
+func TestBaseCommitFactIsAbsentUntilRecorded(t *testing.T) {
+	reg := installfx.Reg(nil, linker("l", true, startFinalized, "work:base_commit:optional"))
+	subj := subject("new", nil, nil)
+	got := Eligible(reg, plugin.RoleLinker, plugin.EventStartFinalized, subj)
+	if len(got) != 1 || len(got[0].Inputs) != 0 {
+		t.Fatalf("a Work without a base commit got %+v", got)
+	}
+	subj.State.Work.BaseCommit = "0123456789012345678901234567890123456789"
+	got = Eligible(reg, plugin.RoleLinker, plugin.EventStartFinalized, subj)
+	if len(got) != 1 || got[0].Inputs["base_commit"] != subj.State.Work.BaseCommit {
+		t.Fatalf("inputs = %+v", got)
+	}
+}
+
 func TestEligibleIsPure(t *testing.T) {
-	c := importer("i", startFinalized, "link:github.pull_request")
-	subj := subject("new", map[string]string{"github.pull_request": "u"}, nil)
+	c := importer("i", startFinalized, "link:scm.pull_request")
+	subj := subject("new", map[string]string{"scm.pull_request": "u"}, nil)
 	reg := installfx.Reg(nil, c)
 	Eligible(reg, plugin.RoleImporter, plugin.EventStartFinalized, subj)
 	if len(subj.State.Links) != 1 || len(reg.Components) != 1 {
@@ -219,7 +233,7 @@ func TestResolveInputsTypedPresenceAndMissing(t *testing.T) {
 func TestKnownLinkPresenceSuppressesOnlyStartLinkers(t *testing.T) {
 	c := linker("l", true, startFinalized)
 	reg := installfx.Reg(nil, c)
-	for _, links := range []map[string]string{nil, {}, {"github.pull_request": ""}, {"github.pull_request": "known"}} {
+	for _, links := range []map[string]string{nil, {}, {"scm.pull_request": ""}, {"scm.pull_request": "known"}} {
 		s := subject("new", links, nil)
 		_, present := links[c.Key]
 		if got := Eligible(reg, plugin.RoleLinker, plugin.EventStartFinalized, s); (len(got) == 0) != present {

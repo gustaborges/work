@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gustaborges/work/internal/diag"
+	"github.com/gustaborges/work/internal/lockfile"
 	"github.com/gustaborges/work/internal/pluginid"
 	"github.com/gustaborges/work/internal/registry"
 	"github.com/gustaborges/work/internal/workhome"
@@ -120,5 +121,49 @@ func TestInvocationGuardIsPerProviderAndSourceInstance(t *testing.T) {
 	}
 	if err = WithInvocation(ctx, h, cb2, func() error { t.Fatal("a replaced source instance ran under the old baseline"); return nil }); diag.ExitCode(err) != 53 {
 		t.Fatalf("beta's guard after re-registration = %v", err)
+	}
+}
+
+func TestInvocationsHoldOneLockAroundCommits(t *testing.T) {
+	h := workhome.At(t.TempDir())
+	ctx := context.Background()
+	if err := WithWrite(ctx, h, "install", func(s *Session) error {
+		s.Registry.UpsertPackage(testPackage(prov("a", "m")))
+		s.Registry.UpsertComponent(registry.Component{Provider: prov("a", "m"), Name: "run", Role: "starter", Entrypoint: "run"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Read(ctx, h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected := []registry.Component{s.Registry.Components[0]}
+
+	err = WithInvocations(ctx, h, selected, time.Second, func(reg *registry.Registry) error {
+		if _, err := acquire(ctx, h, time.Millisecond); diag.ExitCode(err) != diag.AdministrationBusy.Code {
+			t.Errorf("maintenance entered: %v", err)
+		}
+		// A second set of runs waits only as long as it was told to.
+		if err := WithInvocations(ctx, h, selected, time.Millisecond, func(*registry.Registry) error { return nil }); diag.ExitCode(err) != diag.AdministrationBusy.Code {
+			t.Errorf("nested invocations = %v", err)
+		}
+		// Committing takes a Work lock while the administrative one is held.
+		release, err := lockfile.AcquireContext(ctx, h.WorkLockPath("w"), time.Second)
+		if err == nil {
+			release()
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	changed := selected[0]
+	changed.Entrypoint = "other"
+	ran := false
+	err = WithInvocations(ctx, h, []registry.Component{selected[0], changed}, time.Second, func(*registry.Registry) error { ran = true; return nil })
+	if diag.ExitCode(err) != diag.AdministrationConflict.Code || ran {
+		t.Fatalf("stale component: %v, ran = %v", err, ran)
 	}
 }

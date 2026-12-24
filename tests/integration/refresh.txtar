@@ -1,0 +1,178 @@
+# Spec 011 US1 — `work refresh` finds, describes and saves links.
+
+preparepluginfixture refresh-suite REFRESH
+installplugin suite $REFRESH
+preparepluginfixture context-suite CONTEXT
+installplugin suite $CONTEXT
+gitrepo src
+gitrepo src2/demo-ctx-1
+work-set-roots $WORK/dothome/config/work.json $WORK/src2
+env WS=$WORK/ws
+env WORK_FIXTURE_LOG=$WORK/launches.log
+env WORK_FIXTURE_SCRIPT=$WORK/none.json
+
+# Without Works there is nothing to do.
+exec work refresh
+stdout '^work: nothing to refresh: there are no active Works$'
+
+exec work start $WORK/src --workspace $WS --base main --slug alpha --prefix '{slug}' --yes
+exec work start $WORK/src --base main --slug bravo --prefix {slug} --yes
+exec work start $WORK/src --base main --slug charlie --prefix {slug} --yes
+
+# Nothing found is still a check.
+exec work refresh
+stdout '(?m)^  src +alpha +-$'
+stdout '(?m)^work: checked 3 Works: no changes$'
+stderr 'work: running refresh-suite@suite/linker \(refresh\)'
+stderr -count=1 'running refresh-suite@suite/linker \(refresh\)'
+grep '"checked_at"' $WS/in-progress/src_alpha/work-state.json
+! grep '"label"' $WS/in-progress/src_alpha/work-state.json
+
+# New links, most recently opened first.
+env WORK_FIXTURE_SCRIPT=$WORK/new.json
+exec work refresh
+stdout '(?m)^  src +charlie +#3 +open +new\n  src +bravo +#2 +open +new\n  src +alpha +#1 +open +new$'
+stdout '(?m)^work: checked 3 Works: 3 new$'
+grep '"scm.pull_request": "https://example.test/pr/1"' $WS/in-progress/src_alpha/work-state.json
+provenance links scm.pull_request refresh-suite@suite/linker discover
+
+# status shows what was saved, without running anything.
+rm $WORK/launches.log
+cd $WS/in-progress/src_alpha/worktree
+exec work status
+stdout '(?m)^work: link scm.pull_request https://example.test/pr/1\nwork: link-status scm.pull_request #1 open \(checked [0-9T:-]+Z\)$'
+exec work status --json
+stdout '"link_details":\{"scm.pull_request":\{"label":"#1","status":\{"text":"open","tone":"success"\},"checked_at":"[0-9T:-]+Z"\}\}'
+cd $WORK
+! exists $WORK/launches.log
+
+# A changed status, a replaced link and an unchanged one.
+env WORK_FIXTURE_SCRIPT=$WORK/changed.json
+exec work refresh
+stdout '(?m)^  src +charlie +#3 +open$'
+stdout '(?m)^  src +bravo +#20 +draft +was #2 open$'
+stdout '(?m)^  src +alpha +#1 +merged +was open$'
+stdout '(?m)^work: checked 3 Works: 2 changed$'
+grep '"final": true' $WS/in-progress/src_alpha/work-state.json
+grep '"scm.pull_request": "https://example.test/pr/20"' $WS/in-progress/src_bravo/work-state.json
+
+# A link set with `work link` is only described.
+cd $WS/in-progress/src_charlie
+exec work link refresh-suite@suite/linker https://example.test/pr/99
+cd $WORK
+! grep '"label"' $WS/in-progress/src_charlie/work-state.json
+rm $WORK/launches.log
+env WORK_FIXTURE_SCRIPT=$WORK/pinned.json
+exec work refresh
+stdout '(?m)^  src +charlie +#99 +closed$'
+grep '"scm.pull_request": "https://example.test/pr/99"' $WS/in-progress/src_charlie/work-state.json
+grep '"pinned": true' $WS/in-progress/src_charlie/work-state.json
+grep '"value":"https://example.test/pr/99","inputs"' $WORK/launches.log
+grep '"value":"https://example.test/pr/20","may_replace":true' $WORK/launches.log
+
+# A failed lookup keeps the saved values; the others are saved; exit is non-zero.
+env WORK_FIXTURE_SCRIPT=$WORK/error.json
+! exec work refresh
+stdout '(?m)^  src +bravo +#20 +draft +not checked, last seen .+$'
+stdout '(?m)^work: checked 3 Works: 1 failed$'
+stderr 'warning: extension-failed: refresh-suite@suite/linker \(refresh\)'
+stderr 'error: refresh-failed: '
+! stderr '401'
+grep '"text": "draft"' $WS/in-progress/src_bravo/work-state.json
+
+# Arguments: ids and paths, all validated before anything runs.
+env WORK_FIXTURE_SCRIPT=$WORK/pinned.json
+workid $WS/in-progress/src_alpha/work-state.json ALPHA
+rm $WORK/launches.log
+! exec work refresh $ALPHA nope
+stderr 'error: target-not-found: no Work has that id, and no such path exists'
+! exec work refresh $ALPHA $WORK/src
+stderr 'error: target-not-found: .*src is not inside a Work'
+! exists $WORK/launches.log
+! exec work refresh --json
+stderr 'error: usage:'
+exec work refresh $ALPHA $ALPHA $WS/in-progress/src_alpha/work-state.json
+stdout -count=1 'alpha'
+! stdout 'bravo'
+stdout '(?m)^work: checked 1 Work: no changes$'
+cd $WS/in-progress/src_bravo/worktree
+exec work refresh .
+stdout -count=1 'bravo'
+! stdout 'alpha'
+cd $WORK
+
+# A damaged snapshot is skipped when refreshing everything, and fails by name.
+cp $WS/in-progress/src_charlie/work-state.json $WORK/charlie.bak
+cp $WORK/broken.json $WS/in-progress/src_charlie/work-state.json
+exec work refresh
+stderr 'snapshot-unreadable'
+! stdout 'charlie'
+stdout '(?m)^work: checked 2 Works: no changes$'
+! exec work refresh $WS/in-progress/src_charlie
+stderr 'error: snapshot-unreadable: .*src_charlie'
+cp $WORK/charlie.bak $WS/in-progress/src_charlie/work-state.json
+
+# An archived Work is not a target.
+exec work archive $ALPHA --yes
+! exec work refresh $ALPHA
+stderr 'error: target-archived: that Work is archived'
+
+# Refresh never runs Importers, even when a found link would satisfy them.
+env WORK_FIXTURE_MODE=linker-none,linker2-none
+exec work start demo-ctx-1 --base main --slug context --prefix '{slug}' --yes
+rm $WORK/launches.log
+env WORK_FIXTURE_SCRIPT=$WORK/context.json
+exec work refresh $WS/in-progress/demo-ctx-1_context
+stdout '(?m)^  demo-ctx-1 +context +#7 +open +new$'
+! grep importer $WORK/launches.log
+
+# Twelve Works start each Linker once; twenty-one start it twice.
+env WORK_FIXTURE_SCRIPT=$WORK/none.json
+exec work start $WORK/src --base main --slug w01 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w02 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w03 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w04 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w05 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w06 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w07 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w08 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w09 --prefix {slug} --yes
+rm $WORK/launches.log
+exec work refresh
+stdout '(?m)^work: checked 12 Works: '
+grep -count=1 '"role":"linker",' $WORK/launches.log
+grep -count=1 '"role":"linker2",' $WORK/launches.log
+exec work start $WORK/src --base main --slug w10 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w11 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w12 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w13 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w14 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w15 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w16 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w17 --prefix {slug} --yes
+exec work start $WORK/src --base main --slug w18 --prefix {slug} --yes
+rm $WORK/launches.log
+exec work refresh
+stdout '(?m)^work: checked 21 Works: '
+grep -count=2 '"role":"linker",' $WORK/launches.log
+
+# Without a Linker there is nothing to refresh, and that succeeds.
+package-enabled refresh-suite@suite false
+rm $WORK/launches.log
+exec work refresh
+stdout '^work: nothing to refresh: no installed Linker supports these Works$'
+! exists $WORK/launches.log
+-- none.json --
+{"linker": {"branches": {}}}
+-- new.json --
+{"linker": {"branches": {"alpha": {"value": "https://example.test/pr/1", "label": "#1", "status": {"text": "open", "tone": "success"}}, "bravo": {"value": "https://example.test/pr/2", "label": "#2", "status": {"text": "open", "tone": "success"}}, "charlie": {"value": "https://example.test/pr/3", "label": "#3", "status": {"text": "open", "tone": "success"}}}}}
+-- changed.json --
+{"linker": {"branches": {"alpha": {"label": "#1", "status": {"text": "merged", "tone": "info", "final": true}}, "bravo": {"value": "https://example.test/pr/20", "label": "#20", "status": {"text": "draft", "tone": "neutral"}}, "charlie": {"label": "#3", "status": {"text": "open", "tone": "success"}}}}}
+-- pinned.json --
+{"linker": {"branches": {"alpha": {"label": "#1", "status": {"text": "merged", "tone": "info", "final": true}}, "bravo": {"label": "#20", "status": {"text": "draft", "tone": "neutral"}}, "charlie": {"value": "https://example.test/pr/30", "label": "#30", "status": {"text": "open", "tone": "success"}, "otherwise": {"label": "#99", "status": {"text": "closed", "tone": "danger"}}}}}}
+-- error.json --
+{"linker": {"branches": {"alpha": {"label": "#1", "status": {"text": "merged", "tone": "info", "final": true}}, "bravo": {"error": "HTTP 401"}, "charlie": {"label": "#99", "status": {"text": "closed", "tone": "danger"}}}}}
+-- context.json --
+{"linker": {"branches": {"context": {"value": "https://example.test/pr/7", "label": "#7", "status": {"text": "open", "tone": "success"}}}}}
+-- broken.json --
+{"schema":4,"work":{"id":"broken"}}

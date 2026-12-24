@@ -8,9 +8,10 @@ stdout 'WORK'
 stdout 'Isolated work, ready when you are\.'
 ! stdout '\x1b'
 
-# The Daily Commands group lists exactly start, resume, archive.
+# The Daily Commands group lists exactly start, resume, archive, refresh.
 stdout '(?m)^Daily Commands:$'
 stdout '(?m)^  archive '
+stdout -count=1 '(?m)^  refresh '
 stdout '(?m)^  resume '
 stdout '(?m)^  start '
 
@@ -44,6 +45,11 @@ work -h
 stdout '(?m)^Daily Commands:$'
 work help
 stdout '(?m)^Daily Commands:$'
+
+work refresh --help
+stdout 'refresh \[WORK\]\.\.\.'
+! stdout '\-\-all'
+! stdout '\-\-json'
 
 work status --help
 stdout 'status \[WORK\]'

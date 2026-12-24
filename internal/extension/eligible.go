@@ -245,11 +245,13 @@ const (
 	factStartMode    = "start_mode"
 	factBranch       = "branch"
 	factBaseBranch   = "base_branch"
+	factBaseCommit   = "base_commit"
 	factSlug         = "slug"
 )
 
-// fact resolves one of the exposed work facts. slug is the only one that can
-// be absent: a contribution Work has none.
+// fact resolves one of the exposed work facts. slug and base_commit can be
+// absent: a contribution Work has no slug, and Works created before schema 4
+// recorded no base commit.
 func fact(key string, s Subject) (any, bool) {
 	w := s.State.Work
 	switch key {
@@ -261,6 +263,8 @@ func fact(key string, s Subject) (any, bool) {
 		return w.Branch, w.Branch != ""
 	case factBaseBranch:
 		return w.BaseBranch, w.BaseBranch != ""
+	case factBaseCommit:
+		return w.BaseCommit, w.BaseCommit != ""
 	case factSlug:
 		return w.Slug, w.Slug != ""
 	}

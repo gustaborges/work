@@ -28,7 +28,7 @@ import (
 
 // Facts are the only `work:` inputs an extension may declare: everything else
 // about a Work stays private to the core.
-var Facts = []string{"worktree_path", "start_mode", "branch", "base_branch", "slug"}
+var Facts = []string{"worktree_path", "start_mode", "branch", "base_branch", "base_commit", "slug"}
 
 const (
 	segment       = `[a-z][a-z0-9_]*`

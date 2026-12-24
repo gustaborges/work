@@ -85,7 +85,7 @@ func TestCurrentSymlinks(t *testing.T) {
 	}
 }
 func TestFullValidation(t *testing.T) {
-	for _, bad := range []string{`{"schema":4}`, `{"schema":3,"work":{"id":"id"}}`, `not json`} {
+	for _, bad := range []string{`{"schema":5}`, `{"schema":3,"work":{"id":"id"}}`, `not json`} {
 		dir := filepath.Join(t.TempDir(), "in-progress", "work")
 		p := snapshot(t, dir, "id", 3, false)
 		os.WriteFile(p, []byte(bad), 0o644)

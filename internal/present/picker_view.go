@@ -2,6 +2,7 @@ package present
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -50,6 +51,12 @@ func (m *pickerModel) columns() (int, bool) {
 
 func (m *pickerModel) row(i int, focused bool, titleColumn int, hasMeta bool) []string {
 	it := m.spec.Items[i]
+	if it.Column != nil {
+		return m.presentation().workRowLines(workRow{
+			focused: focused, checkable: true, checked: m.selected[it.ID],
+			name: it.Title, detail: it.Meta, column: *it.Column, warning: it.Status,
+		})
+	}
 	box := pickerSegment{"[ ] ", m.th.Muted}
 	switch {
 	case it.Unavailable:
@@ -121,12 +128,17 @@ func (m *pickerModel) listHints() []pickerHint {
 	if count > 0 {
 		review = fmt.Sprintf("review %d", count)
 	}
-	return []pickerHint{
+	hints := []pickerHint{
 		{key: "↑ ↓", label: "move"}, {key: "Space", label: "toggle"},
 		{key: "Enter", label: review, inactive: count == 0},
 		{key: "/", label: "filter"}, {key: "i", label: "details"},
-		{key: "Esc", label: m.spec.ExitLabel},
 	}
+	if m.spec.Open != nil && slices.ContainsFunc(m.spec.Items, func(it PickerItem) bool {
+		return it.Column != nil && it.Column.URL != ""
+	}) {
+		hints = append(hints, pickerHint{key: openKey, label: "open link"})
+	}
+	return append(hints, pickerHint{key: "Esc", label: m.spec.ExitLabel})
 }
 
 func (m *pickerModel) countLine(total, first, end int) string {
@@ -161,8 +173,19 @@ func (m *pickerModel) listView() []string {
 	head = append(head, filter)
 	head = append(head, m.spacer()...)
 
-	hints := m.hintLines(m.listHints())
-	footerHeight := len(m.spacer()) + 2 + len(hints)
+	hints := append(m.noticeLines(m.notice), m.hintLines(m.listHints())...)
+	// The preview line is reserved only when some row has something to show.
+	previews, gap := false, 0
+	for _, it := range m.spec.Items {
+		previews = previews || it.Preview != ""
+		if it.Column != nil {
+			gap = m.entryGap(true)
+		}
+	}
+	footerHeight := len(m.spacer()) + 1 + len(hints)
+	if previews {
+		footerHeight++
+	}
 	if m.h >= tightHeight {
 		footerHeight++
 	}
@@ -177,11 +200,14 @@ func (m *pickerModel) listView() []string {
 		rendered[n] = m.row(i, n == m.cursor, titleColumn, hasMeta)
 		heights[n] = len(rendered[n])
 	}
-	first, end := rowWindow(heights, m.cursor, m.offset, available)
+	first, end := entryWindow(heights, m.cursor, m.offset, available, gap)
 	m.offset, m.rows = first, max(1, end-first)
 
 	var body []string
-	for _, r := range rendered[first:end] {
+	for n, r := range rendered[first:end] {
+		if n > 0 && gap > 0 {
+			body = append(body, "")
+		}
 		body = append(body, r...)
 	}
 	if len(found) == 0 {
@@ -194,13 +220,15 @@ func (m *pickerModel) listView() []string {
 		body = append(body, "")
 	}
 
-	preview := ""
-	if len(found) > 0 {
-		preview = m.th.Muted.Render(TruncTail(m.spec.Items[found[m.cursor]].Preview, m.width()))
-	}
 	out := append(head, body...)
 	out = append(out, m.spacer()...)
-	out = append(out, preview)
+	if previews {
+		preview := ""
+		if len(found) > 0 {
+			preview = m.th.Muted.Render(TruncTail(m.spec.Items[found[m.cursor]].Preview, m.width()))
+		}
+		out = append(out, preview)
+	}
 	if m.h >= tightHeight {
 		out = append(out, m.rule())
 	}

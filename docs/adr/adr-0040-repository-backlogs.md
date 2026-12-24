@@ -1,10 +1,10 @@
-# ADR-0039: Repository backlogs and the backlog-provider role
+# ADR-0040: Repository backlogs and the backlog-provider role
 
 **Status:** Proposed (accepted by approving the pull request that introduces it)
 
 **Date:** 2026-12-23
 
-**Related requirements:** PRD FR-92–FR-97.
+**Related requirements:** PRD FR-100–FR-105.
 
 **Realized by:** ADD-0001 §14; spec-011 contracts.
 

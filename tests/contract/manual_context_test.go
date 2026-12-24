@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gustaborges/work/internal/plugin"
+	"github.com/gustaborges/work/internal/pluginadmin"
 	"github.com/gustaborges/work/internal/registry"
 	"github.com/gustaborges/work/internal/work"
 	"github.com/gustaborges/work/internal/workhome"
@@ -110,13 +111,13 @@ func TestLinkOutputAndNoExecutableContract(t *testing.T) {
 	}
 	home := workhome.At(filepath.Join(t.TempDir(), "home"))
 	t.Setenv("WORK_HOME", home.Root())
-	reg := installfx.Reg(nil, registry.Component{Provider: installfx.P("manual"), Name: "linker", Role: plugin.RoleLinker, Key: "github.pull_request", Entrypoint: "absent", Runtime: "missing-runtime", Inputs: []string{"meta:missing.fact"}, Manual: &plugin.Manual{DisplayName: "Pull request"}})
+	reg := installfx.Reg(nil, registry.Component{Provider: installfx.P("manual"), Name: "linker", Role: plugin.RoleLinker, Key: "scm.pull_request", Entrypoint: "absent", Runtime: "missing-runtime", Inputs: []string{"meta:missing.fact"}, Manual: &plugin.Manual{DisplayName: "Pull request"}})
 	if err := registry.Save(home.RegistryFile(), reg); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(t.TempDir(), "in-progress", "work")
 	os.MkdirAll(dir, 0755)
-	state := &work.State{Work: work.WorkSection{ID: "opaque-id", Status: "in-progress", StartMode: "contribution", Starter: "test", Branch: "branch", BaseBranch: "main", CreatedAt: "2026-01-01T00:00:00Z", LastAccessedAt: "2026-01-01T00:00:00Z"}, Links: map[string]string{"github.pull_request": "starter"}, Meta: map[string]any{"test.number": float64(7)}}
+	state := &work.State{Work: work.WorkSection{ID: "opaque-id", Status: "in-progress", StartMode: "contribution", Starter: "test", Branch: "branch", BaseBranch: "main", CreatedAt: "2026-01-01T00:00:00Z", LastAccessedAt: "2026-01-01T00:00:00Z"}, Links: map[string]string{"scm.pull_request": "starter"}, Meta: map[string]any{"test.number": float64(7)}}
 	path := filepath.Join(dir, "work-state.json")
 	if err := work.Write(path, state); err != nil {
 		t.Fatal(err)
@@ -127,11 +128,11 @@ func TestLinkOutputAndNoExecutableContract(t *testing.T) {
 		var out, ui bytes.Buffer
 		cmd.Stdout = &out
 		cmd.Stderr = &ui
-		if err := cmd.Run(); err != nil || ui.Len() != 0 || out.String() != "work: linked opaque-id github.pull_request manual@m/linker\n" {
+		if err := cmd.Run(); err != nil || ui.Len() != 0 || out.String() != "work: linked Pull request "+pluginadmin.SafeText(value)+"\n" {
 			t.Fatal(err, out.String(), ui.String())
 		}
 		actual, err := work.Read(path)
-		if err != nil || actual.Links["github.pull_request"] != value || actual.Work != state.Work || actual.Meta["test.number"] != float64(7) {
+		if err != nil || actual.Links["scm.pull_request"] != value || actual.Work != state.Work || actual.Meta["test.number"] != float64(7) {
 			t.Fatal(actual, err)
 		}
 	}

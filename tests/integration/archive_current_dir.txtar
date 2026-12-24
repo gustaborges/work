@@ -6,7 +6,7 @@
 gitrepo src
 env WS=$WORK/ws
 
-seedworks src alpha bravo
+seedworks src alpha bravo charlie
 today TODAY
 workid $WS/in-progress/src_alpha/work-state.json ID_ALPHA
 workid $WS/in-progress/src_bravo/work-state.json ID_BRAVO
@@ -30,4 +30,14 @@ cd $WORK
 stdout '^work: archived 1 of 1$'
 stderr 'directory that was archived away'
 stderr 'cd to the workspace root'
+
+# A path names the Work, `.` included; the same Work named twice counts once,
+# and a path outside every Work is noted and skipped.
+workid $WS/in-progress/src_charlie/work-state.json ID_CHARLIE
+cd $WS/in-progress/src_charlie/worktree
+work archive . $ID_CHARLIE $WORK/src --yes
+cd $WORK
+stdout '^work: archived 1 of 1$'
+stderr 'note: .*src: not found'
+! exists $WS/in-progress/src_charlie
 verifycoherent

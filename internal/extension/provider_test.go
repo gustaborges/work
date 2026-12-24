@@ -250,7 +250,7 @@ func TestKnownPrivateLinkUsesCurrentProviderInstance(t *testing.T) {
 	}
 	sa, sb := starterOf(alpha, "pr"), starterOf(beta, "pr")
 	c.Provider = prov("watcher", "team")
-	c.Key = "github.pull_request"
+	c.Key = "scm.pull_request"
 	c.Discover.On = []plugin.Subscription{{Event: plugin.EventStartFinalized, Starters: []string{"pr"}}}
 	reg = regOf(c, sa, sb)
 	s := subjectFrom(sa)

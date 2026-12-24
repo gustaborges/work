@@ -12,8 +12,8 @@ func main() {
 	io.ReadAll(os.Stdin)
 	json.NewEncoder(os.Stdout).Encode(map[string]any{
 		"repository": map[string]any{"name": "acme"},
-		"meta":       map[string]any{"github.pull_request.number": 212},
-		"links":      map[string]any{"github.pull_request": "https://example.test/pr/212"},
+		"meta":       map[string]any{"scm.pull_request.number": 212},
+		"links":      map[string]any{"scm.pull_request": "https://example.test/pr/212"},
 		"rogue":      "ignored",
 	})
 }

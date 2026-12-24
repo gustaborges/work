@@ -37,6 +37,7 @@ Generated from validator/protocol descriptors. Do not edit.
   "Semconv": {
     "Facts": [
       "base_branch",
+      "base_commit",
       "branch",
       "slug",
       "start_mode",
@@ -196,15 +197,69 @@ Generated from validator/protocol descriptors. Do not edit.
           "Type": "string"
         }
       ],
+      "LinkStatus": [
+        {
+          "Name": "final,omitempty",
+          "Type": "bool"
+        },
+        {
+          "Name": "text",
+          "Type": "string"
+        },
+        {
+          "Name": "tone",
+          "Type": "string"
+        }
+      ],
       "LinkerInput": [
+        {
+          "Name": "items",
+          "Type": "[]ipc.LinkerItem"
+        }
+      ],
+      "LinkerItem": [
+        {
+          "Name": "id",
+          "Type": "string"
+        },
         {
           "Name": "inputs",
           "Type": "map[string]interface {}"
+        },
+        {
+          "Name": "may_replace,omitempty",
+          "Type": "bool"
+        },
+        {
+          "Name": "value,omitempty",
+          "Type": "string"
         }
       ],
       "LinkerResponse": [
         {
-          "Name": "value",
+          "Name": "items",
+          "Type": "[]ipc.LinkerResult"
+        }
+      ],
+      "LinkerResult": [
+        {
+          "Name": "error,omitempty",
+          "Type": "string"
+        },
+        {
+          "Name": "id",
+          "Type": "string"
+        },
+        {
+          "Name": "label,omitempty",
+          "Type": "string"
+        },
+        {
+          "Name": "status,omitempty",
+          "Type": "*work.LinkStatus"
+        },
+        {
+          "Name": "value,omitempty",
           "Type": "string"
         }
       ],

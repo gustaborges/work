@@ -13,6 +13,7 @@ Generated from validator/protocol descriptors. Do not edit.
   ],
   "Component": [
     "accepts",
+    "describe",
     "description",
     "discover",
     "display_name",
@@ -43,6 +44,7 @@ Generated from validator/protocol descriptors. Do not edit.
     "query"
   ],
   "Events": [
+    "refresh:requested",
     "start:finalized"
   ],
   "InputsGrammar": "^(work|meta|link):([^:]+)(:optional)?$",
@@ -83,6 +85,7 @@ Generated from validator/protocol descriptors. Do not edit.
       ],
       "Forbidden": [
         "accepts",
+        "describe",
         "description",
         "discover",
         "display_name",
@@ -104,6 +107,7 @@ Generated from validator/protocol descriptors. Do not edit.
         "role"
       ],
       "Allowed": [
+        "describe",
         "discover",
         "manual",
         "runtime"
@@ -118,6 +122,7 @@ Generated from validator/protocol descriptors. Do not edit.
       ],
       "AnyOf": [
         [
+          "describe",
           "discover",
           "manual"
         ]
@@ -136,6 +141,7 @@ Generated from validator/protocol descriptors. Do not edit.
         "runtime"
       ],
       "Forbidden": [
+        "describe",
         "discover",
         "inputs",
         "key",
@@ -157,6 +163,7 @@ Generated from validator/protocol descriptors. Do not edit.
       ],
       "Forbidden": [
         "accepts",
+        "describe",
         "description",
         "discover",
         "display_name",

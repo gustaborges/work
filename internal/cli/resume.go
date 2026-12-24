@@ -24,6 +24,7 @@ func newResumeCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:           "resume [WORK]",
 		Short:         "Resume an existing Work, most recently accessed first",
+		Long:          "Resume an existing Work, most recently accessed first.\n\nWORK is a Work id or a path inside a Work.",
 		Args:          cobra.MaximumNArgs(1),
 		SilenceErrors: true,
 		SilenceUsage:  true,
@@ -87,7 +88,7 @@ func runResume(cmd *cobra.Command, target string, jsonSet bool) error {
 		if err != nil {
 			return diag.Wrap(diag.BootstrapFailed, err, "cannot read the lookup index")
 		}
-		r, outcome := worklist.Resolve(rows, target)
+		r, outcome := worklist.Resolve(rows, workIDFor(knownWork(rows), target))
 		switch outcome {
 		case worklist.NotFound:
 			return diag.New(diag.TargetNotFound, "no Work has that id").
@@ -110,12 +111,17 @@ func runResume(cmd *cobra.Command, target string, jsonSet bool) error {
 			return diag.New(diag.Usage,
 				"pass a Work id to resume; run `work resume` in a terminal to pick from the list")
 		}
+		worklist.AttachLinks(rows, cfg.ListedLinks())
+		links := startListLinks(ctx, errOut, home, cfg, rows)
+		defer links.stop()
 		opts := make([]present.Option[worklist.WorkRow], len(rows))
 		for i, r := range rows {
 			opts[i] = present.Option[worklist.WorkRow]{
+				ID:        r.ID,
 				Value:     r,
 				Primary:   r.DisplayName,
 				Secondary: r.RelativeTime + " • " + r.Branch,
+				Column:    links.column(r.ID),
 			}
 		}
 		row, err = present.Select(ctx, pio, present.SelectSpec[worklist.WorkRow]{
@@ -123,8 +129,12 @@ func runResume(cmd *cobra.Command, target string, jsonSet bool) error {
 			GapBeforeOptions: true,
 			Filterable:       true,
 			Options:          opts,
+			Updates:          links.updates,
+			Open:             openLink,
 			Receipt:          func(o present.Option[worklist.WorkRow]) string { return o.Value.DisplayName },
 		})
+		// Nothing may still be writing the Work that is about to be resumed.
+		links.stop()
 		if err != nil {
 			return err
 		}

@@ -93,11 +93,15 @@ var (
 	SkillCleanupPending          = Category{Token: "skill-cleanup-pending", Code: 65}
 	SkillIOFailed                = Category{Token: "skill-io-failed", Code: 66}
 
+	// RefreshFailed reports that some link check of `work refresh` failed; the
+	// successful ones are saved.
+	RefreshFailed = Category{Token: "refresh-failed", Code: 67}
+
 	// Repository backlog categories.
-	BacklogProviderFailed = Category{Token: "backlog-provider-failed", Code: 67}
-	BacklogUnavailable    = Category{Token: "backlog-unavailable", Code: 68}
-	BacklogConfigInvalid  = Category{Token: "backlog-config-invalid", Code: 69}
-	BacklogCursorInvalid  = Category{Token: "backlog-cursor-invalid", Code: 70}
+	BacklogProviderFailed = Category{Token: "backlog-provider-failed", Code: 68}
+	BacklogUnavailable    = Category{Token: "backlog-unavailable", Code: 69}
+	BacklogConfigInvalid  = Category{Token: "backlog-config-invalid", Code: 70}
+	BacklogCursorInvalid  = Category{Token: "backlog-cursor-invalid", Code: 71}
 )
 
 // All lists every category including OK, ordered by exit code. Tests assert the
@@ -114,6 +118,7 @@ var All = []Category{
 	PluginUpdateFailed, PluginUninstallFailed, PluginPolicyDependency, AdministrationConflict, AdministrationRecoveryRequired, AdministrationCleanupFailed, AdministrationBusy,
 	MarketplaceInvalid, MarketplaceNameConflict, MarketplaceSourceUnavailable, MarketplaceEntryUnavailable, MarketplaceUpgradeFailed,
 	SkillTargetConflict, SkillInstallBusy, SkillRecoveryRequired, SkillCleanupPending, SkillIOFailed,
+	RefreshFailed,
 	BacklogProviderFailed, BacklogUnavailable, BacklogConfigInvalid, BacklogCursorInvalid,
 }
 
@@ -270,6 +275,10 @@ func (w Warning) WithCause(cause error) Warning {
 
 // FormatWarning renders the single non-interactive stderr line
 // "warning: <token>: <alias>/<name> (<operation>) for Work <id>: <summary>".
+// A failure that spans several Works names none.
 func FormatWarning(w Warning) string {
+	if w.Work == "" {
+		return fmt.Sprintf("warning: %s: %s (%s): %s", w.Token, w.Component, w.Operation, w.Summary)
+	}
 	return fmt.Sprintf("warning: %s: %s (%s) for Work %s: %s", w.Token, w.Component, w.Operation, w.Work, w.Summary)
 }

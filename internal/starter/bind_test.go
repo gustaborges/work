@@ -18,8 +18,8 @@ func TestBindStoresPrivateKeysAgainstThePublishingSourceInstance(t *testing.T) {
 		reg.UpsertPackage(installfx.Package(p, true))
 	}
 	ref := Reference{
-		Meta:  map[string]any{"plugin.sample.build_id": "42", "github.pull_request.number": 7},
-		Links: map[string]string{"plugin.sample.url": "https://example.test/1", "github.pull_request": "https://example.test/pr"},
+		Meta:  map[string]any{"plugin.sample.build_id": "42", "scm.pull_request.number": 7},
+		Links: map[string]string{"plugin.sample.url": "https://example.test/1", "scm.pull_request": "https://example.test/pr"},
 	}
 	component := func(p pluginid.Provider) registry.Component {
 		return registry.Component{Provider: p, Name: "s", Role: registry.RoleStarter, Entrypoint: "s"}
@@ -38,7 +38,7 @@ func TestBindStoresPrivateKeysAgainstThePublishingSourceInstance(t *testing.T) {
 	if _, ok := a.Meta["plugin.sample.build_id"]; ok {
 		t.Fatal("the relative private spelling must not be stored")
 	}
-	if a.Meta["github.pull_request.number"] != 7 || a.Links["github.pull_request"] != "https://example.test/pr" {
+	if a.Meta["scm.pull_request.number"] != 7 || a.Links["scm.pull_request"] != "https://example.test/pr" {
 		t.Fatalf("public keys are shared semantic keys and must stay unchanged: %v %v", a.Meta, a.Links)
 	}
 	if a.Links[semconv.StorageKey(alpha, idA, "url")] != "https://example.test/selected" {

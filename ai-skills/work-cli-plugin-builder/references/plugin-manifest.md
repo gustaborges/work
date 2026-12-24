@@ -4,4 +4,14 @@ Read [generated manifest rules](generated/manifest-schema.md) and the [complete 
 
 Manifest JSON decoding differs from catalog strictness: duplicate object keys overwrite, and null component/convention collections decode empty. Unknown keys and fields forbidden for a role fail. There is no invocation, capabilities, hooks, priority or score field. Do not invent schema fields.
 
+A Linker's discovery and description are declared separately; see [component roles](component-roles.md#linker-protocol):
+
+```json
+{"name": "pr", "role": "linker", "key": "scm.pull_request", "entrypoint": "bin/pr.py", "runtime": "python3",
+ "discover": {"automatic": true, "on": [{"event": "refresh:requested"}],
+              "inputs": ["work:worktree_path", "work:branch", "work:base_commit:optional"]},
+ "describe": {"pattern": "^https://example\\.test/pr/[0-9]+$"},
+ "manual": {"display_name": "Pull request"}}
+```
+
 Conventions provide named prefix templates using {slug}. Starter selection uses pattern or fallback; competing fallback providers require separate selected-install validation homes. Bump version on behavior changes. Validate complete discovery and selected installation separately.

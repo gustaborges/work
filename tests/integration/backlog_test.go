@@ -78,12 +78,12 @@ func TestBacklogReadsPageAndStayPure(t *testing.T) {
 	if _, more := decode(t, out)["next_cursor"]; more || !strings.Contains(out, `"5"`) {
 		t.Fatalf("second page = %s", out)
 	}
-	h.run(t, repo, 70, "repository", "backlog", "item", "list", a+"/open", "--cursor", cursor, "--search", "Item")
-	h.run(t, repo, 70, "repository", "backlog", "item", "list", b+"/open", "--cursor", cursor)
-	h.run(t, repo, 67, "repository", "backlog", "item", "list", a+"/broken-url")
+	h.run(t, repo, 71, "repository", "backlog", "item", "list", a+"/open", "--cursor", cursor, "--search", "Item")
+	h.run(t, repo, 71, "repository", "backlog", "item", "list", b+"/open", "--cursor", cursor)
+	h.run(t, repo, 68, "repository", "backlog", "item", "list", a+"/broken-url")
 	_, ui := h.run(t, repo, 0, "repository", "backlog", "item", "list", a+"/stuck", "--limit", "1")
 	next := ui[strings.LastIndex(ui, " ")+1:]
-	h.run(t, repo, 67, "repository", "backlog", "item", "list", a+"/stuck", "--limit", "1", "--cursor", strings.TrimSpace(next))
+	h.run(t, repo, 68, "repository", "backlog", "item", "list", a+"/stuck", "--limit", "1", "--cursor", strings.TrimSpace(next))
 
 	if now, _ := os.ReadFile(registry); string(now) != string(state) {
 		t.Fatal("reads changed the registry")
@@ -117,7 +117,7 @@ func TestBacklogPersonalizationFollowsClonesAndRegistration(t *testing.T) {
 		h.run(t, repo, want, append([]string{"repository", "backlog"}, args...)...)
 	}
 	run(0, "view", "add", p, "custom-mine", "--title", "Mine", "--config", settings)
-	run(69, "view", "add", p, "custom-mine", "--title", "Mine", "--config", settings)
+	run(70, "view", "add", p, "custom-mine", "--title", "Mine", "--config", settings)
 	run(0, "view", "override", p+"/open", "--title", "Renamed")
 	run(0, "view", "hide", p+"/stuck")
 	run(0, "view", "order", p+"/custom-mine", p+"/open")
@@ -125,7 +125,7 @@ func TestBacklogPersonalizationFollowsClonesAndRegistration(t *testing.T) {
 	if err := os.WriteFile(settings, []byte(`{"unknown":1}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	run(69, "view", "override", p+"/open", "--config", settings)
+	run(70, "view", "override", p+"/open", "--config", settings)
 
 	if got := viewIDs(t, h, clone); len(got) != 3 || got[0] != p+"/custom-mine" || got[1] != p+"/open" {
 		t.Fatalf("clone views = %v", got)
@@ -142,5 +142,5 @@ func TestBacklogPersonalizationFollowsClonesAndRegistration(t *testing.T) {
 	if dormant := decode(t, out)["dormant"].([]any); len(dormant) != 1 {
 		t.Fatalf("config show = %s", out)
 	}
-	run(68, "view", "list")
+	run(69, "view", "list")
 }

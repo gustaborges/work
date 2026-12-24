@@ -41,8 +41,10 @@ func TestLinkerProtocolContract(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.mode, func(t *testing.T) {
 			target := extensionTarget(t, "linker", tc.mode)
-			resp, res, err := ipc.InvokeLinker(context.Background(), target,
-				ipc.LinkerInput{Inputs: map[string]any{"worktree_path": "/w/worktree"}})
+			resp, res, err := ipc.InvokeLinker(context.Background(), target, oneItem)
+			if err == nil {
+				err = resp.Invalid["1"]
+			}
 
 			switch {
 			case tc.wantInvalid:
@@ -57,8 +59,8 @@ func TestLinkerProtocolContract(t *testing.T) {
 				if err != nil {
 					t.Fatalf("InvokeLinker: %v", err)
 				}
-				if resp.Value != tc.wantValue {
-					t.Errorf("value = %q, want %q", resp.Value, tc.wantValue)
+				if got := resp.Results["1"].Value; got != tc.wantValue {
+					t.Errorf("value = %q, want %q", got, tc.wantValue)
 				}
 			}
 		})
@@ -72,22 +74,24 @@ func exeSuffix() string {
 	return ""
 }
 
-// TestLinkerReceivesExactlyOneInputsDocument pins what a Linker is sent: one
-// JSON object whose only member is the resolved inputs.
-func TestLinkerReceivesExactlyOneInputsDocument(t *testing.T) {
+// oneItem asks a Linker to discover one link.
+var oneItem = ipc.LinkerInput{Items: []ipc.LinkerItem{{ID: "1", Inputs: map[string]any{"worktree_path": "/w/worktree"}}}}
+
+// TestLinkerReceivesExactlyOneItemsDocument pins what a Linker is sent: one
+// JSON object whose only member is the items.
+func TestLinkerReceivesExactlyOneItemsDocument(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "launches.log")
 	t.Setenv("WORK_FIXTURE_LOG", logPath)
 	target := extensionTarget(t, "linker", "linker-none")
 
-	if _, _, err := ipc.InvokeLinker(context.Background(), target,
-		ipc.LinkerInput{Inputs: map[string]any{"worktree_path": "/w/worktree"}}); err != nil {
+	if _, _, err := ipc.InvokeLinker(context.Background(), target, oneItem); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(logPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := strings.TrimSpace(string(data)), `{"role":"linker","stdin":{"inputs":{"worktree_path":"/w/worktree"}}}`; got != want {
+	if got, want := strings.TrimSpace(string(data)), `{"role":"linker","stdin":{"items":[{"id":"1","inputs":{"worktree_path":"/w/worktree"}}]}}`; got != want {
 		t.Errorf("launch log = %s, want %s", got, want)
 	}
 }
@@ -112,7 +116,7 @@ func TestImporterProtocolContract(t *testing.T) {
 			target := extensionTarget(t, "importer", tc.mode)
 			out := t.TempDir()
 			res, err := ipc.InvokeImporter(context.Background(), target,
-				ipc.ImporterInput{Inputs: map[string]any{"github.pull_request": "https://x"}, OutputDir: out})
+				ipc.ImporterInput{Inputs: map[string]any{"scm.pull_request": "https://x"}, OutputDir: out})
 
 			switch {
 			case tc.wantInvalid:

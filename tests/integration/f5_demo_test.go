@@ -76,17 +76,17 @@ func TestF5RoadmapJourney(t *testing.T) {
 		"starter-context,linker-value,linker2-none,importer-ok,importer2-collide")
 
 	snap := readSnapshot(t, filepath.Join(a.dir, "work-state.json"))
-	if snap.Meta["github.pull_request.number"] != float64(212) {
+	if snap.Meta["scm.pull_request.number"] != float64(212) {
 		t.Errorf("step 1: Starter metadata missing from the first snapshot: %v", snap.Meta)
 	}
-	if got := snap.Links["github.pull_request"]; got != "https://example.test/pr/212" {
+	if got := snap.Links["scm.pull_request"]; got != "https://example.test/pr/212" {
 		t.Errorf("step 2: the Starter link was not preserved: %q", got)
 	}
 	prov := provenanceOf(t, workHome, a.workID)
-	if p := prov["meta/github.pull_request.number"]; p.SourceComponent != "context-suite@suite/starter" || p.SourceOperation != "start" {
+	if p := prov["meta/scm.pull_request.number"]; p.SourceComponent != "context-suite@suite/starter" || p.SourceOperation != "start" {
 		t.Errorf("step 1: metadata provenance = %+v", p)
 	}
-	if p := prov["links/github.pull_request"]; p.SourceComponent != "context-suite@suite/starter" || p.SourceOperation != "start" {
+	if p := prov["links/scm.pull_request"]; p.SourceComponent != "context-suite@suite/starter" || p.SourceOperation != "start" {
 		t.Errorf("step 2: link provenance = %+v", p)
 	}
 
@@ -132,7 +132,7 @@ func TestExternalPackageJourney(t *testing.T) {
 		t.Fatalf("unexpected warning:\n%s", r.stderr)
 	}
 	snap := readSnapshot(t, filepath.Join(r.dir, "work-state.json"))
-	if snap.Meta["github.pull_request.number"] != float64(212) || snap.Links["github.pull_request"] == "" {
+	if snap.Meta["scm.pull_request.number"] != float64(212) || snap.Links["scm.pull_request"] == "" {
 		t.Errorf("snapshot lacks the package's context: meta=%v links=%v", snap.Meta, snap.Links)
 	}
 	for _, rel := range []string{"notes/context.md", "notes/importer2.md"} {
