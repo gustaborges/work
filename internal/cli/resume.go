@@ -24,6 +24,7 @@ func newResumeCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:           "resume [WORK]",
 		Short:         "Resume an existing Work, most recently accessed first",
+		Long:          "Resume an existing Work, most recently accessed first.\n\nWORK is a Work id or a path inside a Work.",
 		Args:          cobra.MaximumNArgs(1),
 		SilenceErrors: true,
 		SilenceUsage:  true,
@@ -87,7 +88,7 @@ func runResume(cmd *cobra.Command, target string, jsonSet bool) error {
 		if err != nil {
 			return diag.Wrap(diag.BootstrapFailed, err, "cannot read the lookup index")
 		}
-		r, outcome := worklist.Resolve(rows, target)
+		r, outcome := worklist.Resolve(rows, workIDFor(knownWork(rows), target))
 		switch outcome {
 		case worklist.NotFound:
 			return diag.New(diag.TargetNotFound, "no Work has that id").

@@ -20,6 +20,11 @@ cd $WORK
 exec work status $ID --json
 stdout '"status":"in-progress"'
 ! stderr .
+exec work status $WS/in-progress/src_topic/worktree
+stdout 'work: status in-progress'
+! exec work status $WORK/src
+stderr 'target-not-found'
+! stdout .
 exec work archive $ID --yes
 today TODAY
 cd $WS/archived/$TODAY-src_topic

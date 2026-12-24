@@ -57,7 +57,20 @@ func resolveContext(ctx context.Context, target string) (workcontext.Context, er
 	if err != nil {
 		return workcontext.Context{}, err
 	}
-	return workcontext.ByID(ctx, cfg.Workspace, target, func(ctx context.Context, id string) string { return projection.LookupPathHint(ctx, home.DBFile(), id) })
+	c, err := workcontext.ByID(ctx, cfg.Workspace, target, func(ctx context.Context, id string) string { return projection.LookupPathHint(ctx, home.DBFile(), id) })
+	if diag.ExitCode(err) != diag.TargetNotFound.Code {
+		return c, err
+	}
+	// Not an id: it may be a path inside a Work. A path that is not keeps the
+	// outcome of an unknown id.
+	if _, serr := os.Stat(target); serr != nil {
+		return c, err
+	}
+	at, perr := workcontext.Current(target)
+	if diag.ExitCode(perr) == diag.TargetNotFound.Code {
+		return c, err
+	}
+	return at, perr
 }
 
 // requireActiveContext captures the real directory and identity once. Later

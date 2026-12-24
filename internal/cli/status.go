@@ -32,6 +32,7 @@ func newStatusCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status [WORK]",
 		Short: "Inspect saved context for the current or named Work",
+		Long:  "Inspect saved context for the current or named Work.\n\nWORK is a Work id or a path inside a Work.",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 1 {
 				return diag.New(diag.Usage, "use `work status [WORK] [--json]` with at most one complete Work id")

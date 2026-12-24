@@ -83,7 +83,7 @@ Needs only Phase 2 (protocol fixed), so it can run alongside Phases 3 and 4.
 
 - [X] T036 [US3] Create internal/cli/targets.go: ID first, then `workcontext.Current(path)`, with the four distinct errors of contracts/cli.md; tests in internal/cli/targets_test.go (files, directories, symlinks, source clone, archived)
 - [X] T037 [US3] Use it in internal/cli/refresh.go (validate all, then run) (depends on T017, T036)
-- [ ] T038 [US3] Use it in internal/cli/status.go, resume.go and archive.go keeping each command's existing outcomes for bad targets; update usage strings and tests/integration/archive_current_dir.txtar, resume_by_id.txtar, status.txtar (depends on T036)
+- [X] T038 [US3] Use it in internal/cli/status.go, resume.go and archive.go keeping each command's existing outcomes for bad targets; update usage strings and tests/integration/archive_current_dir.txtar, resume_by_id.txtar, status.txtar (depends on T036)
 
 ## Phase 7: Polish and cross-cutting
 

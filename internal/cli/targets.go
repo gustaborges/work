@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 
 	"github.com/gustaborges/work/internal/diag"
 	"github.com/gustaborges/work/internal/projection"
 	"github.com/gustaborges/work/internal/workcontext"
 	"github.com/gustaborges/work/internal/workhome"
+	"github.com/gustaborges/work/internal/worklist"
 )
 
 // The two ways a Work argument can name nothing.
@@ -39,6 +41,13 @@ func resolveTarget(ctx context.Context, home workhome.Home, workspace, arg strin
 		return workcontext.Context{}, errOutsideWork
 	}
 	return c, err
+}
+
+// knownWork reports whether an id is one of rows'.
+func knownWork(rows []worklist.WorkRow) func(string) bool {
+	return func(id string) bool {
+		return slices.ContainsFunc(rows, func(r worklist.WorkRow) bool { return r.ID == id })
+	}
 }
 
 // workIDFor turns a path argument into the id of the Work that holds it, for
