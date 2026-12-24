@@ -15,10 +15,12 @@ stdout  work: checked 4 Works: 1 new, 1 changed, 1 failed
 ```
 
 - Rows follow the lists' order (most recently opened first); a Work's keys sort by name.
-- A link without a label shows its URL.
+- A link without a label shows its URL. Control characters in any column are escaped.
+- In a terminal, a warning about one Work starts its summary with `<repo>  <slug or branch>`;
+  the non-interactive line names the Work id, as elsewhere.
 - Last column: empty, `new`, `was <status>`, `was <label> <status>` when the link was replaced
   (counted as `changed`), or `not checked, last seen <age>`
-  (`not checked` when never seen).
+  (`not checked` when no link was ever seen, even if an earlier check found nothing).
 - Summary counts: `new`, `changed`, `failed` when non-zero, else `no changes`.
 - No eligible Linker for any Work: `work: nothing to refresh: no installed Linker supports these
   Works`, exit 0.

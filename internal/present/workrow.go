@@ -1,6 +1,7 @@
 package present
 
 import (
+	"regexp"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -105,7 +106,7 @@ func (m baseFrame) workRowLines(r workRow) []string {
 			second = append(second, styledSegment{TruncTail(r.detail, textWidth), m.th.Muted})
 		}
 		out := []string{
-			m.line(r.focused, append(lead, styledSegment{TruncTail(r.name, textWidth), m.titleStyle(r.focused)})...),
+			m.line(r.focused, append(lead, styledSegment{truncName(r.name, textWidth), m.titleStyle(r.focused)})...),
 			m.line(r.focused, second...),
 		}
 		if r.warning != "" {
@@ -123,7 +124,7 @@ func (m baseFrame) workRowLines(r workRow) []string {
 		}
 		return m.line(r.focused, left...)
 	}
-	name := TruncTail(r.name, textWidth)
+	name := truncName(r.name, textWidth)
 	detail := TruncTail(r.detail, textWidth)
 	var column, warning []styledSegment
 	if r.column.text() != "" {
@@ -136,6 +137,20 @@ func (m baseFrame) workRowLines(r workRow) []string {
 		withRight(append(lead, styledSegment{name, m.titleStyle(r.focused)}), indent+DisplayWidth(name), column),
 		withRight([]styledSegment{pad(indent), {detail, m.th.Muted}}, indent+DisplayWidth(detail), warning),
 	}
+}
+
+// nameSuffix is the short id that tells apart Works with the same repository
+// and branch.
+var nameSuffix = regexp.MustCompile(`  \([0-9A-Za-z]{6}\)$`)
+
+// truncName truncates a row's name, cutting before the short id so that rows
+// which differ only there stay distinguishable.
+func truncName(name string, width int) string {
+	suffix := nameSuffix.FindString(name)
+	if DisplayWidth(name) <= width || DisplayWidth(suffix) >= width {
+		return TruncTail(name, width)
+	}
+	return TruncTail(strings.TrimSuffix(name, suffix), width-DisplayWidth(suffix)) + suffix
 }
 
 // columnSegments renders a column in at most width cells, coloring only the

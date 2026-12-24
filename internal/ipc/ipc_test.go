@@ -224,7 +224,7 @@ func TestInvokeLinker(t *testing.T) {
 		{name: "empty object", stdout: `{}`},
 		{name: "empty stdout"},
 		{name: "empty items", stdout: `{"items":[]}`},
-		{name: "old single value form finds nothing", stdout: `{"value":"https://x/1"}`},
+		{name: "old single value form", stdout: `{"value":"https://x/1"}`, runFail: true},
 		{name: "replacement not allowed", stdout: `{"items":[{"id":"2","value":"https://x/3"}]}`, invalid: []string{"2"}},
 		{name: "one bad item keeps the other", stdout: `{"items":[{"id":"1","value":""},{"id":"2","label":"#2"}]}`,
 			results: map[string]LinkerResult{"2": {ID: "2", Label: "#2"}}, invalid: []string{"1"}},

@@ -54,10 +54,13 @@ func (r *runner) runLinker(ctx context.Context, d Decision) bool {
 	}
 	found := answers.Results[startItem]
 	if found.Error != "" {
-		r.warn(r.warning(diag.WarnExtensionFailed, name, OpDiscover,
-			"it could not look for the link; no link was recorded").
-			WithHint("Run `work refresh` to try again.").
-			WithCause(&Failure{ExitCode: res.ExitCode, Stderr: res.Stderr, Err: errors.New(found.Error)}))
+		w := r.warning(diag.WarnExtensionFailed, name, OpDiscover,
+			"it could not look for the link; no link was recorded")
+		// A refresh asks only the Linkers that subscribe to it.
+		if ok, _ := refreshDiscovery(r.c.Registry, c, r.subject()); ok {
+			w = w.WithHint("Run `work refresh` to try again.")
+		}
+		r.warn(w.WithCause(&Failure{ExitCode: res.ExitCode, Stderr: res.Stderr, Err: errors.New(found.Error)}))
 		return true
 	}
 	if found.Value == "" {

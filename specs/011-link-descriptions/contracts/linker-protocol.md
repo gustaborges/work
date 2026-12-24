@@ -53,13 +53,15 @@ Linker may instead answer with a more recent link for that Work, described.
 ```
 
 - Omitted item, or empty output or `{}`: nothing found.
+- At `start:finalized`, an item error suggests `work refresh` only when a refresh would ask this
+  Linker to discover again.
 - Discovery: `value` is required to report a find; `label` and `status` are optional.
 - Description: `value` is absent or equal to the one sent. A different `value` replaces the
   link and is accepted only when the item had `may_replace`.
 - `status.final` (optional boolean): background refresh no longer checks this link.
 - `error`: non-empty string; no other field besides `id`.
 
-**Invalid response** (whole run, nothing saved for it): not one JSON object, `items` not an array, an unknown or repeated `id`, or output over the size limit.
+**Invalid response** (whole run, nothing saved for it): not one JSON object, a non-empty object without `items`, `items` not an array, an unknown or repeated `id`, or output over the size limit.
 **Invalid item** (that item only, warning): empty `value`, a different `value` without
 `may_replace`, a bad `label`, `status` or `tone` (see data-model). Exit status non-zero fails the
 run. stderr follows the existing rules.

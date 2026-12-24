@@ -113,3 +113,13 @@ func TestWorkRowColumnTruncatesAndAligns(t *testing.T) {
 		t.Errorf("status without label = %q", statusOnly)
 	}
 }
+
+func TestTruncatedNameKeepsTheDisambiguatingID(t *testing.T) {
+	name := "repository-with-a-long-name  a-rather-long-slug  (01ABCD)"
+	for _, width := range []int{40, 80} {
+		line := rowFrame(width, false).workRowLines(workRow{name: name, detail: "d"})[0]
+		if !strings.Contains(line, "(01ABCD)") {
+			t.Errorf("width %d: %q", width, line)
+		}
+	}
+}

@@ -94,7 +94,13 @@ func runRefresh(cmd *cobra.Command, args []string) error {
 			progress.line(fmt.Sprintf("work: running %s (%s)", component, linkrefresh.Operation))
 		},
 		Done: func(r linkrefresh.Result) { results = append(results, r) },
-		Warn: func(w diag.Warning) { renderWarning(errOut, cmd.InOrStdin(), present.IsInteractive(), w) },
+		Warn: func(w diag.Warning) {
+			interactive := present.IsInteractive()
+			if interactive {
+				w = namingWork(w, targets)
+			}
+			renderWarning(errOut, cmd.InOrStdin(), interactive, w)
+		},
 		Debug: func(note string) {
 			if debug {
 				fmt.Fprintln(errOut, "debug: "+note)
@@ -109,6 +115,18 @@ func runRefresh(cmd *cobra.Command, args []string) error {
 		return diag.New(diag.RefreshFailed, "some links could not be checked; their saved values were kept")
 	}
 	return nil
+}
+
+// namingWork adds the Work's report name to a warning's summary. The
+// interactive warning line has no Work of its own, and one refresh covers many.
+func namingWork(w diag.Warning, targets []refreshTarget) diag.Warning {
+	for _, t := range targets {
+		if s := t.context.State.Work; s.ID == w.Work {
+			w.Summary = statusText(t.repo+"  "+cmp.Or(s.Slug, s.Branch)) + ": " + w.Summary
+			break
+		}
+	}
+	return w
 }
 
 // activeTargets lists every active Work, most recently opened first. A Work
@@ -224,7 +242,8 @@ func writeRefreshReport(out io.Writer, targets []refreshTarget, plan linkrefresh
 			case r.Failed:
 				failed++
 				notes[key] = "not checked"
-				if at, ok := r.Before.Details.CheckedTime(); ok {
+				// An empty discovery is a check too, but it saw no link.
+				if at, ok := r.Before.Details.CheckedTime(); ok && r.Before.Value != "" {
 					notes[key] += ", last seen " + reltime.Format(now.Sub(at))
 				}
 			case r.Before.Value == "" && r.After.Value != "":
@@ -292,6 +311,7 @@ func writeRows(out io.Writer, rows []reportRow) {
 	for i := range rows {
 		r := &rows[i]
 		r.repo, r.name, r.url = statusText(r.repo), statusText(r.name), statusText(r.url)
+		r.note = statusText(r.note)
 		repo, name = max(repo, lipgloss.Width(r.repo)), max(name, lipgloss.Width(r.name))
 		label, status = max(label, lipgloss.Width(r.label)), max(status, lipgloss.Width(r.status))
 	}

@@ -59,7 +59,7 @@ type LinkerAnswers struct {
 // InvokeLinker runs a Linker over in. Empty stdout and {} answer nothing. An
 // error means the whole run failed and no item was answered: a start failure or
 // non-zero exit, or, wrapping ErrInvalidResponse, output that is not one JSON
-// object, "items" that is not an array, an unknown or repeated id, or output
+// object, a non-empty object without "items", "items" that is not an array, an unknown or repeated id, or output
 // over the size limit. A single bad item is reported in Invalid instead. The
 // Result is returned in every case so the caller can report the exit status and
 // stderr tail.
@@ -92,6 +92,11 @@ func parseLinkerResponse(stdout []byte, sent []LinkerItem) (LinkerAnswers, error
 	}
 	raw, present := obj["items"]
 	if !present {
+		// Most likely a Linker written for another protocol; reading it as
+		// "nothing found" would hide that and record the link as checked.
+		if len(obj) > 0 {
+			return out, fmt.Errorf("%w: the object has no items", ErrInvalidResponse)
+		}
 		return out, nil
 	}
 	var items []map[string]json.RawMessage

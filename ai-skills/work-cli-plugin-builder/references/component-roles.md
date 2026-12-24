@@ -48,7 +48,7 @@ Stdin holds 1 to 20 items. An item without `value` asks to discover the link; on
 ]}
 ```
 
-Leave an item out when there is nothing to report; empty stdout or `{}` means that for all. Discovery needs `value` to report a find; `label` and `status` are optional. A description omits `value` or repeats the one sent. It may answer with a different, more recent link only when `may_replace` is true, which is never the case for a value the user set with `work link`. `label` and `status.text` hold 1 to 32 characters without control characters; `tone` is neutral, info, success, warning or danger; `status.final: true` stops lists from rechecking the link. An `error` item holds only `id` and `error`, and keeps the saved data.
+Leave an item out when there is nothing to report; empty stdout or `{}` means that for all. Any other object without `items` is rejected as an invalid response. Discovery needs `value` to report a find; `label` and `status` are optional. A description omits `value` or repeats the one sent. It may answer with a different, more recent link only when `may_replace` is true, which is never the case for a value the user set with `work link`. `label` and `status.text` hold 1 to 32 characters without control characters; `tone` is neutral, info, success, warning or danger; `status.final: true` stops lists from rechecking the link. An `error` item holds only `id` and `error`, and keeps the saved data.
 
 An unknown or repeated id, output that is not one object, or a nonzero exit fails the whole run. A bad item fails alone. Handle every item independently and answer them in one forge request where possible.
 

@@ -283,3 +283,28 @@ func TestStartDiscoveryItemErrorIsAWarningAndRecordsNothing(t *testing.T) {
 		t.Errorf("something was saved: %v %v", st.Links, st.LinkDetails)
 	}
 }
+
+func TestStartDiscoveryItemErrorSuggestsRefreshOnlyWhenItWouldAskAgain(t *testing.T) {
+	for _, subscribes := range []bool{false, true} {
+		h := newHarness(t, "linker-item-error,linker2-none")
+		h.ctx.Registry.Components = slices.DeleteFunc(h.ctx.Registry.Components, func(c registry.Component) bool { return c.Name == "linker2" })
+		for i, c := range h.ctx.Registry.Components {
+			if c.Name != "linker" {
+				continue
+			}
+			d := *c.Discover
+			d.On = slices.DeleteFunc(slices.Clone(d.On), func(s plugin.Subscription) bool { return s.Event == plugin.EventRefreshRequested })
+			if subscribes {
+				d.On = append(d.On, plugin.Subscription{Event: plugin.EventRefreshRequested})
+			}
+			h.ctx.Registry.Components[i].Discover = &d
+		}
+		rep := Run(context.Background(), h.ctx)
+		if len(rep.Warnings) != 1 {
+			t.Fatalf("warnings = %+v", rep.Warnings)
+		}
+		if got := strings.Contains(rep.Warnings[0].Hint, "work refresh"); got != subscribes {
+			t.Errorf("subscribes = %v, hint = %q", subscribes, rep.Warnings[0].Hint)
+		}
+	}
+}
