@@ -66,6 +66,10 @@ func ImportOne(ctx context.Context, p ImportParams) (result ImportResult, err er
 	failure := func(cat diag.Category, cause error) error {
 		hint := "Check the plugin and Work directory; use WORK_DEBUG=1 for details."
 		message := importMessages[cat]
+		var refusal *staging.Refusal
+		if cat == diag.ExtensionOutputRefused && errors.As(cause, &refusal) {
+			message += ": " + strings.TrimPrefix(refusal.Error(), "staging: ")
+		}
 		switch {
 		case cat == diag.ExtensionCleanupFailed:
 			hint = "Cleanup could not finish. Use WORK_DEBUG=1 to inspect unresolved paths and removal errors before retrying."

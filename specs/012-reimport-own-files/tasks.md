@@ -43,8 +43,8 @@ allow replacements without the guarantees that make them safe.
 
 **Independent Test**: quickstart steps 4–6.
 
-- [ ] T009 [US2] Re-check the recorded hash in internal/staging/incorporate.go immediately before each replacement, and cover in internal/staging/refusal_test.go: edited file, unrecorded identical file, path now a directory, one refusal blocking new files, edit between plan and apply (depends on T006)
-- [ ] T010 [US2] In internal/extension/import_one.go include the refused path and reason in the manual refusal message; in internal/extension/importer.go add the `Modified` wording to `stagingWarning`; cover in internal/extension/import_one_test.go: other Importer and re-registered marketplace refused; record and files unchanged after refusal, apply failure, snapshot write failure and cancellation (depends on T007, T009)
+- [X] T009 [US2] Re-check the recorded hash in internal/staging/incorporate.go immediately before each replacement, and cover in internal/staging/refusal_test.go: edited file, unrecorded identical file, path now a directory, one refusal blocking new files, edit between plan and apply (depends on T006)
+- [X] T010 [US2] In internal/extension/import_one.go include the refused path and reason in the manual refusal message; in internal/extension/importer.go add the `Modified` wording to `stagingWarning`; cover in internal/extension/import_one_test.go: other Importer and re-registered marketplace refused; record and files unchanged after refusal, apply failure, snapshot write failure and cancellation (depends on T007, T009)
 
 **Checkpoint**: Both stories hold.
 

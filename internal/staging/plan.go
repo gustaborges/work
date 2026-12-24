@@ -118,7 +118,7 @@ func Build(stageDir, workDir string, owned map[string]string) (Plan, error) {
 		item := Item{Rel: filepath.ToSlash(rel), Src: path, Dest: filepath.Join(workDir, rel), IsDir: d.IsDir()}
 		if reason, refused := refuse(item, d, root); refused {
 			recorded, ok := owned[item.Rel]
-			if reason != Exists || item.IsDir || !ok {
+			if reason != Exists || item.IsDir || !ok || !isRegular(item.Dest) {
 				return &Refusal{Rel: item.Rel, Reason: reason}
 			}
 			current, err := checkOwned(item.Rel, item.Dest, recorded)
@@ -220,6 +220,11 @@ func escapes(dest, resolvedWork string) bool {
 			return true
 		}
 	}
+}
+
+func isRegular(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // checkOwned verifies that dest is still the regular file whose content was

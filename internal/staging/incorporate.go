@@ -197,6 +197,10 @@ func (p Plan) ApplyContext(ctx context.Context) (*Applied, error) {
 		} else {
 			var keepMode *fs.FileMode
 			if it.Replaces != "" {
+				// Checked again here: the file may have been edited since the plan.
+				if _, err := checkOwned(it.Rel, it.Dest, it.Replaces); err != nil {
+					return a, err
+				}
 				entry, err := setAside(it.Dest)
 				if err != nil {
 					return a, err

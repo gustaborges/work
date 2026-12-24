@@ -14,6 +14,7 @@ import (
 	"github.com/gustaborges/work/tests/fixtures/installfx"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -251,5 +252,100 @@ func TestImportOneKeepsOneOwnerAcrossLetterCase(t *testing.T) {
 	got := importRecords(t, p)
 	if len(got) != 1 || got["file"].Importer != other.Component.QualifiedName() {
 		t.Fatal(got)
+	}
+}
+
+func TestImportOneRefusesFilesItDoesNotOwn(t *testing.T) {
+	refused := func(t *testing.T, p ImportParams, want string) {
+		t.Helper()
+		producing(t, &p, map[string]string{"0-new": "added", "a": "2"})
+		before, _ := os.ReadFile(p.Expected.SnapshotPath)
+		content, _ := os.ReadFile(filepath.Join(p.Expected.WorkDir, "a"))
+		result, err := ImportOne(context.Background(), p)
+		if diag.ExitCode(err) != diag.ExtensionOutputRefused.Code || !strings.Contains(err.Error(), want) || result.Count != 0 || result.Replaced != 0 {
+			t.Fatal(result, err)
+		}
+		if after, _ := os.ReadFile(p.Expected.SnapshotPath); string(after) != string(before) {
+			t.Error("the record changed")
+		}
+		wantContent(t, p, "a", string(content))
+		if _, err := os.Lstat(filepath.Join(p.Expected.WorkDir, "0-new")); !os.IsNotExist(err) {
+			t.Error("a new file was added by a refused run")
+		}
+	}
+	t.Run("edited", func(t *testing.T) {
+		p := importParams(t)
+		importOK(t, p, map[string]string{"a": "1"}, 1, 0)
+		if err := os.WriteFile(filepath.Join(p.Expected.WorkDir, "a"), []byte("my edit"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		refused(t, p, `"a" was changed since it was imported`)
+	})
+	t.Run("other Importer", func(t *testing.T) {
+		p := importParams(t)
+		importOK(t, p, map[string]string{"a": "1"}, 1, 0)
+		refused(t, named(p, "other"), `"a" already exists`)
+	})
+	t.Run("re-added marketplace", func(t *testing.T) {
+		p := importParams(t)
+		importOK(t, p, map[string]string{"a": "1"}, 1, 0)
+		reload := p.Reload
+		p.Reload = func() (*registry.Registry, error) {
+			reg, err := reload()
+			if err == nil {
+				for i := range reg.Packages {
+					reg.Packages[i].Provenance.RegistrationID = strings.Repeat("f", 32)
+				}
+			}
+			return reg, err
+		}
+		refused(t, p, `"a" already exists`)
+	})
+}
+
+func TestImportOneFailureRestoresReplacedFiles(t *testing.T) {
+	for _, mode := range []string{"apply", "snapshot", "cancel"} {
+		t.Run(mode, func(t *testing.T) {
+			p := importParams(t)
+			importOK(t, p, map[string]string{"a": "1"}, 1, 0)
+			before, _ := os.ReadFile(p.Expected.SnapshotPath)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			want := diag.ExtensionPersistFailed
+			switch mode {
+			case "apply":
+				t.Setenv("WORK_FAIL_AT", "incorporate:1")
+			case "snapshot":
+				// A directory in the snapshot's place makes its atomic replacement fail.
+				p.beforeCommit = func() {
+					if err := os.Remove(p.Expected.SnapshotPath); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Mkdir(p.Expected.SnapshotPath, 0755); err != nil {
+						t.Fatal(err)
+					}
+				}
+			case "cancel":
+				want = diag.Cancelled
+				p.beforeCommit = cancel
+			}
+			producing(t, &p, map[string]string{"a": "2", "b": "new"})
+			result, err := ImportOne(ctx, p)
+			if diag.ExitCode(err) != want.Code || result.Count != 0 || result.Replaced != 0 {
+				t.Fatal(result, err)
+			}
+			wantContent(t, p, "a", "1")
+			entries, _ := os.ReadDir(p.Expected.WorkDir)
+			for _, e := range entries {
+				if e.Name() != "a" && e.Name() != "work-state.json" {
+					t.Error("left behind:", e.Name())
+				}
+			}
+			if mode != "snapshot" {
+				if after, _ := os.ReadFile(p.Expected.SnapshotPath); string(after) != string(before) {
+					t.Error("the record changed")
+				}
+			}
+		})
 	}
 }
