@@ -14,8 +14,8 @@ allow replacements without the guarantees that make them safe.
 
 ## Phase 1: Setup (authority)
 
-- [ ] T001 Write docs/adr/adr-0041-importer-owned-file-replacement.md covering research.md R1–R6, following the format of adr-0040
-- [ ] T002 Reword FR-28 in docs/prd.md so the only permitted overwrite is an Importer replacing its own unchanged file, reported to the user; update the snapshot example and import rules in docs/add/add-0001-work-system-architecture.md (schema 5, `imports`)
+- [X] T001 Write docs/adr/adr-0041-importer-owned-file-replacement.md covering research.md R1–R6, following the format of adr-0040
+- [X] T002 Reword FR-28 in docs/prd.md so the only permitted overwrite is an Importer replacing its own unchanged file, reported to the user; update the snapshot example and import rules in docs/add/add-0001-work-system-architecture.md (schema 5, `imports`)
 
 ## Phase 2: Foundational
 
