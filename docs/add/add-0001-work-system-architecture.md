@@ -553,3 +553,19 @@ See [data model](../../specs/010-agent-skills/data-model.md) for ownership/opera
 ## Delivery verification
 
 [Guidance contract](../../specs/010-agent-skills/contracts/skill-content.md) separates parser, full discovery, selected installability and runtime behavior checks. Fault/restart/concurrency fixtures, generated-output/pin checks, three-OS matrix and actual agent dogfood realize FR-89–FR-91. This section adds no new product requirement.
+
+## 14. Repository backlogs
+
+Governed by ADR-0040; realizes PRD FR-100–FR-105.
+
+| Component | Responsibility |
+|---|---|
+| `internal/reporesolve` | Source → Starter → Repository Reference → local candidates, shared by `start` and backlog |
+| `internal/backlog` | Discovery, effective views, page retrieval and cursor binding, personalization |
+| `internal/backlogstate` | Schema 1 document `state/repository_backlogs.json`, keyed by a digest of the repository identity |
+| `internal/present` | Domain-free asynchronous browser built on the shared frame and theme |
+
+The document is one more image of the administrative journal, so configuration writes are atomic and recoverable; a missing file means no personalization. Provider calls hold the administration lock only for the call itself, never while waiting for input. A continuation token carries a digest of repository, component revision, view, configuration and search text, and is rejected when any of them changes.
+
+Command surface: `work backlog [repository]`; `work repository backlog provider list | view list|add|override|hide|show|remove|order|prefer | item list | config show | provider set | reset`.
+

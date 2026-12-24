@@ -1,11 +1,10 @@
 <!-- SPECKIT START -->
 For technologies, project structure, commands and active feature guidance, read
-`specs/011-link-descriptions/plan.md`.
+`specs/011-repository-backlog/plan.md`.
 
-Active feature: **011 — Link Descriptions and Refresh**, spanning this repository and
-`work-cli-marketplace` (worktrees side by side, same branch name). Spec, plan,
-contracts and tasks are under specs/011-link-descriptions/. Stack remains Go 1.26
-with no dependency upgrades; Work state moves to schema 4 (additive).
+Active feature: **011 — Repository Backlogs**. Spec, plan, contracts and tasks are
+under specs/011-repository-backlog/. Stack remains Go 1.26 with no dependency
+upgrades; Work state stays at schema 4.
 
 <!-- SPECKIT END -->
 

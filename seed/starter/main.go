@@ -4,8 +4,8 @@
 // filesystem-path-looking token emits {"repository":{"path":"<absolute>"}}
 // exactly as F1 did; any other bare token emits
 // {"repository":{"name":"<token>"}} so internal/locator can resolve it
-// through the configured search roots. It never emits git_fetch_urls or
-// query. It does not verify that a path is a git repository — the core is
+// through the configured search roots, and a Git endpoint emits
+// git_fetch_urls. It never emits query. It does not verify that a path is a git repository — the core is
 // the final authority on that. See
 // specs/001-first-local-work/contracts/ipc-starter.md and
 // specs/004-local-clone-locator/contracts/cli-work-start.md.
@@ -44,7 +44,9 @@ func run(stdin io.Reader, stdout io.Writer) error {
 	}
 
 	var repository map[string]any
-	if looksLikePath(in.Arg) {
+	if looksLikeEndpoint(in.Arg) {
+		repository = map[string]any{"git_fetch_urls": []string{in.Arg}}
+	} else if looksLikePath(in.Arg) {
 		abs, err := absolutize(in.Arg)
 		if err != nil {
 			return fmt.Errorf("resolving %q: %w", in.Arg, err)
@@ -57,6 +59,19 @@ func run(stdin io.Reader, stdout io.Writer) error {
 	out := map[string]any{"repository": repository}
 	enc := json.NewEncoder(stdout)
 	return enc.Encode(out)
+}
+
+// looksLikeEndpoint reports whether arg is a Git endpoint, a URL with a
+// scheme or the SCP-like user@host:path form, that names no local entry.
+func looksLikeEndpoint(arg string) bool {
+	if _, err := os.Stat(arg); err == nil {
+		return false
+	}
+	if strings.Contains(arg, "://") {
+		return true
+	}
+	host, _, ok := strings.Cut(arg, ":")
+	return ok && strings.Contains(host, "@") && !strings.ContainsAny(host, `/\`)
 }
 
 // looksLikePath reports whether arg should be treated as a filesystem path

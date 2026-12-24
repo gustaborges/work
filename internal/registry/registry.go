@@ -141,6 +141,7 @@ func New() *Registry {
 const (
 	RoleStarter           = "starter"
 	RoleRepositoryLocator = "repository-locator"
+	RoleBacklogProvider   = "backlog-provider"
 	LayerFallback         = "fallback"
 )
 

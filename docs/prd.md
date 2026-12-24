@@ -340,3 +340,14 @@ Related decisions: ADR-0032, ADR-0034 and ADR-0035 (superseding ADR-0033). Accep
 - **FR-99**: The official GitHub Linker links a discovered pull request only when its head is the Work's branch in the repository it is pushed to and it holds a commit made on that branch. Covers feature FR-026–FR-028.
 
 Related decision: ADR-0039.
+
+## Repository backlogs
+
+- **FR-100**: A user can browse a repository's backlog with `work backlog [repository]`, resolving the repository as `work start` does; the chosen item's URL enters the ordinary start journey, and browsing creates no Work or branch.
+- **FR-101**: Every enabled, applicable backlog provider contributes views; one provider's failure does not hide the others.
+- **FR-102**: Item lists are live, paged in the provider's order and searchable, and stay navigable while loading.
+- **FR-103**: A user can personalize views per repository (add, override, hide, reorder, prefer, reset) through direct commands; settings follow the repository across clones and never rebind to another provider registration.
+- **FR-104**: Views, items and stored settings are readable non-interactively without changing domain state.
+- **FR-105**: Tracker integrations, GitHub Issues included, are distributed as marketplace plugins; the core and its included offer contain none.
+
+Related decision: ADR-0040.

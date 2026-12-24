@@ -423,6 +423,22 @@ func (r Repo) Remotes() ([]string, error) {
 	return names, sc.Err()
 }
 
+// FetchURLs returns every fetch URL configured for the named remote, in Git's
+// order.
+func (r Repo) FetchURLs(name string) ([]string, error) {
+	out, err := r.run("remote", "get-url", "--all", name)
+	if err != nil {
+		return nil, err
+	}
+	var urls []string
+	for _, line := range strings.Split(out, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			urls = append(urls, line)
+		}
+	}
+	return urls, nil
+}
+
 // RemoteURL returns the fetch URL configured for the named remote. ok is
 // false when the remote does not exist (a clean non-zero exit), distinguished
 // from an operational failure (err != nil).

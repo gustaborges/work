@@ -32,7 +32,7 @@ import (
 	"github.com/gustaborges/work/internal/repoconfig"
 	"github.com/gustaborges/work/internal/repoconv"
 	"github.com/gustaborges/work/internal/repoidentity"
-	"github.com/gustaborges/work/internal/reporef"
+	"github.com/gustaborges/work/internal/reporesolve"
 	"github.com/gustaborges/work/internal/shellintegration"
 	"github.com/gustaborges/work/internal/starter"
 	"github.com/gustaborges/work/internal/work"
@@ -243,88 +243,55 @@ func runStart(cmd *cobra.Command, source string, f startFlags) error {
 		if s == "" {
 			return errors.New("a path or name is required")
 		}
-		comp, outcome, merr := starter.Match(reg, s)
-		if merr != nil {
-			return present.Fatal(merr) // starter-not-matched: no input text fixes a missing fallback
-		}
-		if outcome.Ambiguous != nil {
-			// Non-interactively (or an explicit SOURCE with no TTY), a collision
-			// is always fatal — no selector opened, no Work created (FR-012's
-			// non-interactive clause, US4 AC4). Interactively, present.Select
-			// (the same standalone picker internal/cli/resume.go uses) resolves
-			// it before SOURCE's own validation continues; the choice is never
-			// memoized (FR-012, SC-006). This runs safely only for an
-			// argv-provided SOURCE, resolved eagerly before any present.Wizard
-			// is constructed — validatePath is also reused as the interactive
-			// path-prompt's own Validate, where a nested full-screen picker
-			// would conflict with the already-running wizard program.
-			if !interactive {
-				return present.Fatal(diag.Newf(diag.StarterAmbiguous,
-					"%d Starters matched this argument", len(outcome.Ambiguous)).
-					WithSummary("More than one Starter matched this argument.").
-					WithHint("Pick one interactively, or narrow the argument so only one Starter's pattern matches."))
-			}
-			if wizardActive {
-				if s != pickedFor || chosenStarter.Name == "" {
-					return fmt.Errorf("%d Starters match %q; run `work start %s` to choose one", len(outcome.Ambiguous), s, s)
+		res, err := reporesolve.Resolve(ctx, reporesolve.Deps{
+			Home: home, Registry: reg, Locator: locatorDeps,
+			Choose: func(ctx context.Context, colliding []registry.Component) (registry.Component, error) {
+				// Non-interactively (or an explicit SOURCE with no TTY) a
+				// collision is fatal. Interactively the selector runs only for
+				// an argv SOURCE, before the wizard opens: the path prompt
+				// reuses the choice already made for pickedFor. The choice is
+				// never memoized.
+				if !interactive {
+					return registry.Component{}, present.Fatal(diag.Newf(diag.StarterAmbiguous,
+						"%d Starters matched this argument", len(colliding)).
+						WithSummary("More than one Starter matched this argument.").
+						WithHint("Pick one interactively, or narrow the argument so only one Starter's pattern matches."))
 				}
-				comp = chosenStarter
-			} else {
-				chosen, serr := present.Select(ctx, pio, starterSelectSpec(outcome.Ambiguous))
-				if serr != nil {
-					return present.Fatal(serr) // Ctrl-C/Esc at the picker -> diag.Cancelled
+				if wizardActive {
+					if s != pickedFor || chosenStarter.Name == "" {
+						return registry.Component{}, fmt.Errorf("%d Starters match %q; run `work start %s` to choose one", len(colliding), s, s)
+					}
+					return chosenStarter, nil
 				}
-				comp = chosen
+				chosen, err := present.Select(ctx, pio, starterSelectSpec(colliding))
+				if err != nil {
+					return registry.Component{}, present.Fatal(err)
+				}
 				pickedFor = s
-			}
+				return chosen, nil
+			},
+		}, s)
+		if res.Starter.Name != "" {
+			chosenStarter = res.Starter
 		}
-		chosenStarter = comp
-
-		ref, err := starter.InvokeGuarded(ctx, home, comp, s)
 		if err != nil {
-			if retryable(err, diag.InvalidPath, diag.UnusableRepo) {
+			if _, fatal := present.IsFatal(err); fatal {
+				return err // already classified by Choose
+			}
+			var typed *diag.Error
+			switch {
+			case reporesolve.Retryable(err):
 				return err // shown in-frame; the user can correct it
+			case res.Starter.Name == "" && !errors.As(err, &typed):
+				return err // a collision the path prompt can explain
 			}
 			return present.Fatal(err)
 		}
-		if verr := starter.ValidateResponse(ref, comp.Provider.Plugin); verr != nil {
-			return present.Fatal(verr)
-		}
-		starterBaseBranch = ref.BaseBranch
-		starterStartModes = ref.StartModes
-		starterResponse = ref
-
-		if ref.Path != "" {
-			normalized, verr := reporef.ValidatePath(ref.Path)
-			if verr != nil {
-				if retryable(verr, diag.InvalidPath, diag.UnusableRepo) {
-					return verr
-				}
-				return present.Fatal(verr)
-			}
-			repoPath = normalized
-			repoName = filepath.Base(normalized)
-			return nil
-		}
-
-		out, rerr := locator.Resolve(ctx, locatorDeps, locator.Reference{
-			GitFetchURLs: ref.GitFetchURLs,
-			Name:         ref.Name,
-			Query:        ref.Query,
-		})
-		if rerr != nil {
-			// no-repository-found is the one outcome the interactive step
-			// recovers from in-frame (research R5, R9); the other categories
-			// (no-eligible-locator, repository-candidate-invalid,
-			// locator-failed) are configuration/operational and terminal.
-			if retryable(rerr, diag.NoRepositoryFound) {
-				return rerr
-			}
-			return present.Fatal(rerr)
-		}
-		if out.Resolved != "" {
-			repoPath = out.Resolved
-			repoName = filepath.Base(out.Resolved)
+		starterBaseBranch = res.Reference.BaseBranch
+		starterStartModes = res.Reference.StartModes
+		starterResponse = res.Reference
+		if res.Path != "" {
+			repoPath, repoName = res.Path, res.Name
 			return nil
 		}
 		// Ambiguous outcome (>= 2 candidates): accept the step and stash the
@@ -333,7 +300,7 @@ func runStart(cmd *cobra.Command, source string, f startFlags) error {
 		// non-interactively (or an explicit-argv SOURCE with no TTY), the
 		// caller maps this to repository-ambiguous (30) with no selector
 		// opened (FR-011, FR-013, FR-033, research R9).
-		candidates = out.Candidates
+		candidates = res.Candidates
 		ambiguityPending = true
 		return nil
 	}

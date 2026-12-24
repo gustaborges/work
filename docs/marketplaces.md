@@ -89,7 +89,7 @@ work plugin add wsp@work          # repository locator backed by `wsp find`
   source, and the CLI still presents every registered source the same way.
 - **Explicit only.** Nothing registers it for you, and removing it never
   reinstalls it. `builtin` is unaffected either way.
-- **Contents:** `github` (pull request and issue starters, linkers and importers) and `wsp`
+- **Contents:** `github` (issue backlog provider, pull request and issue starters, linkers and importers) and `wsp`
   (repository locator backed by `wsp find`). The catalog lives only in the origin
   repository; this repository keeps no copy.
 - **Publishing a change:** edit the packages in the origin repository through a

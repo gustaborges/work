@@ -298,6 +298,15 @@ func recoveryCommand(operation string) string {
 			return "work plugin marketplace " + words[3]
 		}
 	}
+	if rest, ok := strings.CutPrefix(operation, "work repository backlog "); ok {
+		switch rest {
+		case "provider set", "view add", "view override", "view hide", "view show", "view remove", "view order", "view prefer", "reset":
+			return operation
+		}
+	}
+	if operation == "work backlog" {
+		return operation
+	}
 	if len(words) >= 3 && words[0] == "work" {
 		switch words[1] + " " + words[2] {
 		case "plugin add", "plugin remove", "plugin update", "plugin enable", "plugin disable", "repository policy", "repository root", "convention set":

@@ -96,6 +96,12 @@ var (
 	// RefreshFailed reports that some link check of `work refresh` failed; the
 	// successful ones are saved.
 	RefreshFailed = Category{Token: "refresh-failed", Code: 67}
+
+	// Repository backlog categories.
+	BacklogProviderFailed = Category{Token: "backlog-provider-failed", Code: 68}
+	BacklogUnavailable    = Category{Token: "backlog-unavailable", Code: 69}
+	BacklogConfigInvalid  = Category{Token: "backlog-config-invalid", Code: 70}
+	BacklogCursorInvalid  = Category{Token: "backlog-cursor-invalid", Code: 71}
 )
 
 // All lists every category including OK, ordered by exit code. Tests assert the
@@ -113,6 +119,7 @@ var All = []Category{
 	MarketplaceInvalid, MarketplaceNameConflict, MarketplaceSourceUnavailable, MarketplaceEntryUnavailable, MarketplaceUpgradeFailed,
 	SkillTargetConflict, SkillInstallBusy, SkillRecoveryRequired, SkillCleanupPending, SkillIOFailed,
 	RefreshFailed,
+	BacklogProviderFailed, BacklogUnavailable, BacklogConfigInvalid, BacklogCursorInvalid,
 }
 
 // IsManualOperation reports whether c is one of the categories a manual link or

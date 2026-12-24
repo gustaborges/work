@@ -55,3 +55,5 @@ PowerShell one-entry building block, in a script scope: enumerate parsed entries
 ```
 
 Do not export scratch state into a continuing session. Retain source bytes and restore environment on cancellation as well as errors. Test offline local registration, later-entry failure, corrected-source retry and cleanup failure. Once every entry passes, review the Git diff, commit the marketplace source and publish that repository. Consumers explicitly register the chosen Git source then select a qualified plugin identity. Never claim these checks prove external runtime side effects or prose correctness.
+
+For a Backlog Provider, installation validates only the manifest. Exercise the protocol separately with `work repository backlog view list --repository <clone> --json` and `work repository backlog item list <plugin@marketplace/component/view> --repository <clone> --json`.
