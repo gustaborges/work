@@ -48,6 +48,144 @@ Generated from validator/protocol descriptors. Do not edit.
   },
   "IPC": {
     "Types": {
+      "BacklogDiscoverInput": [
+        {
+          "Name": "operation",
+          "Type": "string"
+        },
+        {
+          "Name": "repository",
+          "Type": "ipc.BacklogRepository"
+        },
+        {
+          "Name": "repository_config",
+          "Type": "json.RawMessage"
+        }
+      ],
+      "BacklogDiscoverResponse": [
+        {
+          "Name": "custom_remote_search,omitempty",
+          "Type": "bool"
+        },
+        {
+          "Name": "custom_views,omitempty",
+          "Type": "bool"
+        },
+        {
+          "Name": "repository_schema,omitempty",
+          "Type": "json.RawMessage"
+        },
+        {
+          "Name": "status",
+          "Type": "string"
+        },
+        {
+          "Name": "view_schema,omitempty",
+          "Type": "json.RawMessage"
+        },
+        {
+          "Name": "views,omitempty",
+          "Type": "[]ipc.BacklogViewDefinition"
+        }
+      ],
+      "BacklogItem": [
+        {
+          "Name": "id",
+          "Type": "string"
+        },
+        {
+          "Name": "metadata,omitempty",
+          "Type": "string"
+        },
+        {
+          "Name": "title",
+          "Type": "string"
+        },
+        {
+          "Name": "url",
+          "Type": "string"
+        }
+      ],
+      "BacklogListInput": [
+        {
+          "Name": "cursor",
+          "Type": "*string"
+        },
+        {
+          "Name": "limit",
+          "Type": "int"
+        },
+        {
+          "Name": "operation",
+          "Type": "string"
+        },
+        {
+          "Name": "repository",
+          "Type": "ipc.BacklogRepository"
+        },
+        {
+          "Name": "repository_config",
+          "Type": "json.RawMessage"
+        },
+        {
+          "Name": "search,omitempty",
+          "Type": "string"
+        },
+        {
+          "Name": "view",
+          "Type": "string"
+        },
+        {
+          "Name": "view_config",
+          "Type": "json.RawMessage"
+        }
+      ],
+      "BacklogListResponse": [
+        {
+          "Name": "items",
+          "Type": "[]ipc.BacklogItem"
+        },
+        {
+          "Name": "next_cursor,omitempty",
+          "Type": "*string"
+        },
+        {
+          "Name": "status",
+          "Type": "string"
+        }
+      ],
+      "BacklogRepository": [
+        {
+          "Name": "git_fetch_urls",
+          "Type": "[]string"
+        },
+        {
+          "Name": "name",
+          "Type": "string"
+        },
+        {
+          "Name": "path",
+          "Type": "string"
+        }
+      ],
+      "BacklogViewDefinition": [
+        {
+          "Name": "config,omitempty",
+          "Type": "json.RawMessage"
+        },
+        {
+          "Name": "id",
+          "Type": "string"
+        },
+        {
+          "Name": "remote_search",
+          "Type": "bool"
+        },
+        {
+          "Name": "title",
+          "Type": "string"
+        }
+      ],
       "ImporterInput": [
         {
           "Name": "inputs",

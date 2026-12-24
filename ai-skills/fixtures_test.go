@@ -2,6 +2,7 @@ package skills
 
 import (
 	"context"
+	"github.com/gustaborges/work/internal/ipc"
 	"github.com/gustaborges/work/internal/marketplace"
 	"github.com/gustaborges/work/internal/marketplaceadmin"
 	"github.com/gustaborges/work/internal/pluginadmin"
@@ -10,6 +11,7 @@ import (
 	"github.com/gustaborges/work/internal/workhome"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -73,8 +75,38 @@ func TestCompleteScaffold(t *testing.T) {
 			t.Fatal(err)
 		}
 		plan.Close()
-		if len(manifest.Components) != 4 {
+		if len(manifest.Components) != 5 {
 			t.Fatal("missing role")
 		}
+	}
+}
+
+// The scaffold's backlog provider answers both operations in the shapes the
+// core decodes. Protocol behaviour is not visible in descriptors.
+func TestScaffoldBacklogProvider(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 is not available")
+	}
+	tree, err := Tree("work-cli-plugin-builder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script, err := fs.ReadFile(tree, "templates/marketplace/plugins/example/bin/backlog.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "backlog.py")
+	if err := os.WriteFile(path, script, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	target := ipc.Target{Runtime: python, Path: path}
+	var views ipc.BacklogDiscoverResponse
+	if _, err := ipc.InvokeBacklog(context.Background(), target, ipc.BacklogDiscoverInput{Operation: ipc.BacklogDiscover}, &views); err != nil || views.Status != ipc.BacklogApplicable || len(views.Views) != 1 {
+		t.Fatalf("%+v %v", views, err)
+	}
+	var page ipc.BacklogListResponse
+	if _, err := ipc.InvokeBacklog(context.Background(), target, ipc.BacklogListInput{Operation: ipc.BacklogList, View: "open", Limit: 2}, &page); err != nil || page.Status != ipc.BacklogOK || len(page.Items) != 2 || page.NextCursor == nil {
+		t.Fatalf("%+v %v", page, err)
 	}
 }

@@ -31,6 +31,7 @@ Generated from validator/protocol descriptors. Do not edit.
     "prefixes"
   ],
   "Roles": [
+    "backlog-provider",
     "importer",
     "linker",
     "repository-locator",
@@ -46,6 +47,28 @@ Generated from validator/protocol descriptors. Do not edit.
   ],
   "InputsGrammar": "^(work|meta|link):([^:]+)(:optional)?$",
   "Rules": {
+    "backlog-provider": {
+      "Required": [
+        "entrypoint",
+        "name",
+        "role"
+      ],
+      "Allowed": [
+        "description",
+        "display_name",
+        "runtime"
+      ],
+      "Forbidden": [
+        "accepts",
+        "discover",
+        "inputs",
+        "key",
+        "manual",
+        "on",
+        "pattern"
+      ],
+      "AnyOf": []
+    },
     "importer": {
       "Required": [
         "entrypoint",
