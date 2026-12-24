@@ -143,10 +143,10 @@ func TestParseInvalid(t *testing.T) {
 			lnk(`"key":"a.pr","discover":["x"]`), "cannot unmarshal",
 		},
 		"undefined event": {
-			imp(`"on":[{"event":"work:archived"}]`), "not an accepted event",
+			imp(`"on":[{"event":"work:archived"}]`), "not a core event",
 		},
 		"refresh event on an importer": {
-			imp(`"on":[{"event":"refresh:requested"}]`), "not an accepted event",
+			imp(`"on":[{"event":"refresh:requested"}]`), "cannot be subscribed to here",
 		},
 		"linker with no ability": {
 			lnk(`"key":"a.pr"`), "at least one of",

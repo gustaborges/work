@@ -50,16 +50,16 @@
 **Goal**: one shared row with the link column, refreshed in the background.
 **Independent test**: with saved details and a slow fixture Linker, open each list.
 
-- [ ] T020 [US2] Create internal/present/workrow.go: the shared renderer of contracts/screens.md (two lines, blank separator, 22-cell column at `min(width,88)-22`, narrow layout, tone colors on the status word only, padding and truncation), domain-free; golden tests in workrow_test.go at widths 100, 88, 70, 64 and 40, with and without color
-- [ ] T021 [US2] Use it from internal/present/select.go via new optional fields on `Option` (column label/status/tone, spacing), keeping every other selector unchanged; fix `rows()` for the 3-line rows; tests in select_test.go and tests/integration/selector_geometry_test.go
-- [ ] T022 [US2] Use it from internal/present/picker_view.go for archive rows via new optional `PickerItem` fields, warning in the right column on line 2; adjust internal/present/picker_test.go (depends on T020)
-- [ ] T023 [US2] Add a row-update channel to `SelectSpec` and `PickerSpec`, forwarded with `tea.Program.Send` (internal/present/wizard.go, select.go, picker.go); updates change the cell and filter text without moving the cursor to another Work; unit tests (depends on T021, T022)
-- [ ] T024 [P] [US2] In internal/worklist/worklist.go attach to each row the first `list_links` link and its details, read from the snapshot; tests in worklist_test.go
-- [ ] T025 [US2] Create internal/cli/links_live.go: start a `due` refresh in a goroutine when a list opens (nothing before the first frame), 1 s lock wait, silent failures (details only under `WORK_DEBUG`), `…` for never-checked rows, translate results to row updates, and a `stop()` that cancels and waits (depends on T015, T016, T023)
-- [ ] T026 [US2] Wire internal/cli/resume.go: column, live updates, filter text, `stop()` before the Work is resumed (depends on T024, T025)
-- [ ] T027 [US2] Wire internal/cli/archive_picker.go and archive.go: `DisplayName` titles and time•branch line, dirty-first order, drop the "Opened …" preview and the path detail line, column, live updates, `stop()` before the dirty re-read and archiving; `work archive <targets>` review starts no refresh (depends on T024, T025)
-- [ ] T028 [US2] PTY tests in tests/integration/link_lists_pty_test.go: first frame before a delayed Linker answers, in-place update, no run within freshness or when final, quit mid-run exits promptly with nothing printed over the screen, filter `merged`, same column on both screens (depends on T026, T027)
-- [ ] T029 [US2] Add a 20-Work case to tests/integration/performance_test.go asserting SC-001
+- [X] T020 [US2] Create internal/present/workrow.go: the shared renderer of contracts/screens.md (two lines, blank separator, 22-cell column at `min(width,88)-22`, narrow layout, tone colors on the status word only, padding and truncation), domain-free; golden tests in workrow_test.go at widths 100, 88, 70, 64 and 40, with and without color
+- [X] T021 [US2] Use it from internal/present/select.go via new optional fields on `Option` (column label/status/tone, spacing), keeping every other selector unchanged; fix `rows()` for the 3-line rows; tests in select_test.go and tests/integration/selector_geometry_test.go
+- [X] T022 [US2] Use it from internal/present/picker_view.go for archive rows via new optional `PickerItem` fields, warning in the right column on line 2; adjust internal/present/picker_test.go (depends on T020)
+- [X] T023 [US2] Add a row-update channel to `SelectSpec` and `PickerSpec`, forwarded with `tea.Program.Send` (internal/present/wizard.go, select.go, picker.go); updates change the cell and filter text without moving the cursor to another Work; unit tests (depends on T021, T022)
+- [X] T024 [P] [US2] In internal/worklist/worklist.go attach to each row the first `list_links` link and its details, read from the snapshot; tests in worklist_test.go
+- [X] T025 [US2] Create internal/cli/links_live.go: start a `due` refresh in a goroutine when a list opens (nothing before the first frame), 1 s lock wait, silent failures (details only under `WORK_DEBUG`), `…` for never-checked rows, translate results to row updates, and a `stop()` that cancels and waits (depends on T015, T016, T023)
+- [X] T026 [US2] Wire internal/cli/resume.go: column, live updates, filter text, `stop()` before the Work is resumed (depends on T024, T025)
+- [X] T027 [US2] Wire internal/cli/archive_picker.go and archive.go: `DisplayName` titles and time•branch line, dirty-first order, drop the "Opened …" preview and the path detail line, column, live updates, `stop()` before the dirty re-read and archiving; `work archive <targets>` review starts no refresh (depends on T024, T025)
+- [X] T028 [US2] PTY tests in tests/integration/link_lists_pty_test.go: first frame before a delayed Linker answers, in-place update, no run within freshness or when final, quit mid-run exits promptly with nothing printed over the screen, filter `merged`, same column on both screens (depends on T026, T027)
+- [X] T029 [US2] Add a 20-Work case to tests/integration/performance_test.go asserting SC-001
 
 **Checkpoint**: Stories 1 and 2 work.
 

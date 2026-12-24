@@ -66,6 +66,10 @@ type PickerItem struct {
 	// Unavailable rows cannot be selected; toggling one opens its details.
 	Unavailable bool
 	Details     PickerPage
+	// Column, when non-nil, lays the item out as a Work row: Title with the
+	// column at its right, Meta below with Status at its right. Detail is not
+	// shown.
+	Column *Column
 }
 
 // PickerPrompt is a two-choice screen. Focus starts on Reject.
@@ -109,6 +113,9 @@ type PickerSpec struct {
 	// (or Direct order). It is called synchronously from the UI loop each time
 	// the review opens; an error ends the picker and is returned unchanged.
 	Review func(ids []string) (PickerReview, error)
+	// Updates, when set, changes item columns while the picker is open. It is
+	// read until closed; the sender must not block on it once the picker is gone.
+	Updates <-chan RowUpdate
 }
 
 // PickerResult is an accepted selection.
@@ -143,6 +150,9 @@ type pickerModel struct {
 	cursor, offset int
 	query          string
 	filtering      bool
+	// held is an item kept listed although an update stopped it matching the
+	// query, so the cursor never jumps to another one.
+	held string
 
 	stack    []pickerPos
 	review   PickerReview
@@ -159,6 +169,8 @@ type pickerModel struct {
 }
 
 func newPickerModel(pio IO, spec PickerSpec) (*pickerModel, error) {
+	// Updates change items in place, which must not reach the caller's slice.
+	spec.Items = slices.Clone(spec.Items)
 	m := &pickerModel{baseFrame: newBaseFrame(pio), spec: spec, selected: map[string]bool{}, stack: []pickerPos{{screen: pickerList}}, rows: 1}
 	if len(spec.Direct) == 0 {
 		return m, nil
@@ -172,7 +184,24 @@ func newPickerModel(pio IO, spec PickerSpec) (*pickerModel, error) {
 	return m, nil
 }
 
-func (m *pickerModel) Init() tea.Cmd { return tea.RequestBackgroundColor }
+func (m *pickerModel) Init() tea.Cmd {
+	return tea.Batch(tea.RequestBackgroundColor, waitForRow(m.spec.Updates))
+}
+
+// apply changes one item's column, keeping the cursor on the same item.
+func (m *pickerModel) apply(u RowUpdate) {
+	i := slices.IndexFunc(m.spec.Items, func(it PickerItem) bool { return it.ID == u.ID })
+	if i < 0 {
+		return
+	}
+	focused, ok := m.focused()
+	column := u.Column
+	m.spec.Items[i].Column = &column
+	if ok {
+		m.held = m.spec.Items[focused].ID
+		m.cursor = max(0, slices.Index(m.matches(), focused))
+	}
+}
 
 func (m *pickerModel) pos() *pickerPos { return &m.stack[len(m.stack)-1] }
 
@@ -203,7 +232,10 @@ func (m *pickerModel) matches() []int {
 	out := make([]int, 0, len(m.spec.Items))
 	for i, it := range m.spec.Items {
 		hay := strings.Join([]string{it.Title, it.Meta, it.Status, it.Detail, it.Preview, it.Search}, " ")
-		if needle == "" || strings.Contains(strings.ToLower(hay), needle) {
+		if it.Column != nil {
+			hay += " " + it.Column.text()
+		}
+		if needle == "" || it.ID == m.held || strings.Contains(strings.ToLower(hay), needle) {
 			out = append(out, i)
 		}
 	}
@@ -247,6 +279,9 @@ func (m *pickerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch v := msg.(type) {
+	case RowUpdate:
+		m.apply(v)
+		return m, waitForRow(m.spec.Updates)
 	case tea.PasteMsg:
 		if m.pos().screen == pickerList && m.filtering {
 			m.setQuery(m.query + collapseToLine(v.Content))
@@ -272,7 +307,7 @@ func (m *pickerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *pickerModel) setQuery(q string) {
-	m.query = q
+	m.query, m.held = q, ""
 	m.cursor, m.offset = 0, 0
 }
 

@@ -174,7 +174,7 @@ func runArchive(cmd *cobra.Command, args []string, f archiveFlags) error {
 		if err != nil {
 			return diag.Wrap(diag.BootstrapFailed, err, "cannot read the lookup index")
 		}
-		choice, err := chooseArchive(ctx, pio, active, rows, f.forceDirty)
+		choice, err := chooseArchive(ctx, pio, home, cfg, active, rows, f.forceDirty)
 		if err != nil {
 			return err
 		}

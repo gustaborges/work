@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gustaborges/work/internal/projection"
+	workstate "github.com/gustaborges/work/internal/work"
 )
 
 func openDB(t *testing.T) *projection.DB {
@@ -147,5 +148,36 @@ func TestSlugLessWorkIsNamedByItsBranch(t *testing.T) {
 		if r.DisplayName != want[i] {
 			t.Errorf("DisplayName[%d] = %q, want %q", i, r.DisplayName, want[i])
 		}
+	}
+}
+
+func TestAttachLinksTakesTheFirstListedKeyWithALink(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "work-state.json")
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	s := &workstate.State{Schema: workstate.Schema, Work: workstate.WorkSection{ID: "w", Status: "in-progress", StartMode: "contribution", Starter: "test", Branch: "b", BaseBranch: "main", CreatedAt: "2026-01-01T00:00:00Z", LastAccessedAt: "2026-01-01T00:00:00Z"}, Meta: map[string]any{}, Links: map[string]string{}}
+	s.SetLink("github.issue", "https://example.test/issues/1", false)
+	s.SetLink("scm.pull_request", "https://example.test/pr/1", false)
+	s.RecordCheck("scm.pull_request", "#1", &workstate.LinkStatus{Text: "open", Tone: workstate.ToneSuccess}, now)
+	s.RecordCheck("z.unlinked", "", nil, now)
+	if err := workstate.Write(path, s); err != nil {
+		t.Fatal(err)
+	}
+	attach := func(keys ...string) *Link {
+		rows := []WorkRow{{SnapshotPath: path}, {SnapshotPath: filepath.Join(dir, "missing.json")}}
+		AttachLinks(rows, keys)
+		if rows[1].Link != nil {
+			t.Fatal("a missing snapshot has no link")
+		}
+		return rows[0].Link
+	}
+	if l := attach("z.unlinked", "scm.pull_request", "github.issue"); l == nil || l.Key != "scm.pull_request" || l.Details.Label != "#1" {
+		t.Errorf("link = %+v", l)
+	}
+	if l := attach("github.issue", "scm.pull_request"); l == nil || l.Key != "github.issue" || l.Details.Label != "" {
+		t.Errorf("link = %+v", l)
+	}
+	if l := attach(); l != nil {
+		t.Errorf("no listed keys: %+v", l)
 	}
 }

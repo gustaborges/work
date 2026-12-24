@@ -394,7 +394,11 @@ func validateSubscriptions(field string, subs []Subscription, present bool, even
 	}
 	for i, sub := range subs {
 		if !slices.Contains(events, sub.Event) {
-			return fmt.Errorf("%s[%d]: %q is not an accepted event (%s)", field, i, sub.Event, strings.Join(events, ", "))
+			problem := "is not a core event"
+			if slices.Contains(CoreEvents, sub.Event) {
+				problem = "cannot be subscribed to here"
+			}
+			return fmt.Errorf("%s[%d]: %q %s (%s)", field, i, sub.Event, problem, strings.Join(events, ", "))
 		}
 		if sub.Starters != nil && len(sub.Starters) == 0 {
 			return fmt.Errorf("%s[%d]: starters must be non-empty when present", field, i)

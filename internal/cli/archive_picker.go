@@ -7,9 +7,11 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/gustaborges/work/internal/config"
 	"github.com/gustaborges/work/internal/gitx"
 	"github.com/gustaborges/work/internal/pluginadmin"
 	"github.com/gustaborges/work/internal/present"
+	"github.com/gustaborges/work/internal/workhome"
 	"github.com/gustaborges/work/internal/worklist"
 )
 
@@ -23,9 +25,10 @@ type archiveChoice struct {
 }
 
 // chooseArchive opens the archive picker over the active Works. A non-empty
-// targets skips the list and reviews exactly those Works. active is the whole
-// inventory, used to tell apart Works that share a repository and branch.
-func chooseArchive(ctx context.Context, pio present.IO, active, targets []worklist.WorkRow, forceDirty bool) (archiveChoice, error) {
+// targets skips the list and reviews exactly those Works, without rechecking any
+// link. active is the whole inventory, used to tell apart Works that share a
+// repository and branch.
+func chooseArchive(ctx context.Context, pio present.IO, home workhome.Home, cfg *config.Config, active, targets []worklist.WorkRow, forceDirty bool) (archiveChoice, error) {
 	candidates := targets
 	if len(targets) == 0 {
 		candidates = active
@@ -52,6 +55,13 @@ func chooseArchive(ctx context.Context, pio present.IO, active, targets []workli
 	for _, r := range active {
 		titles[archiveTitle(r)]++
 	}
+	links := &listLinks{}
+	if len(targets) == 0 {
+		worklist.AttachLinks(candidates, cfg.ListedLinks())
+		links = startListLinks(ctx, pio.UI, home, cfg, candidates)
+		defer links.stop()
+	}
+
 	byID := map[string]worklist.WorkRow{}
 	items := make([]present.PickerItem, len(candidates))
 	var direct []string
@@ -59,13 +69,13 @@ func chooseArchive(ctx context.Context, pio present.IO, active, targets []workli
 		byID[r.ID] = r
 		path := pluginadmin.SafeText(r.WorktreePath)
 		branch, repo := pluginadmin.SafeText(r.Branch), pluginadmin.SafeText(r.RepoName)
-		item := present.PickerItem{ID: r.ID, Title: repo, Meta: branch, Preview: "Opened " + r.RelativeTime, Search: r.ID + " " + path}
+		item := present.PickerItem{
+			ID: r.ID, Title: pluginadmin.SafeText(r.DisplayName), Meta: r.RelativeTime + " • " + branch,
+			Search: r.ID + " " + path, Column: links.column(r.ID),
+		}
 		status := "Clean worktree"
 		if isDirty[r.ID] {
 			item.Status, status = "! Uncommitted changes", "Uncommitted changes"
-		}
-		if titles[archiveTitle(r)] > 1 {
-			item.Detail = path
 		}
 		item.Details = present.PickerPage{Title: branch, Scope: repo, Blocks: []present.PickerBlock{
 			{Properties: []present.CatalogProperty{{Label: "Status", Value: status}, {Label: "Last opened", Value: r.RelativeTime}, {Label: "Work ID", Value: r.ID}}},
@@ -90,6 +100,8 @@ func chooseArchive(ctx context.Context, pio present.IO, active, targets []workli
 			}
 		}
 		// Read again: the worktrees may have changed since the picker opened.
+		// No Linker may still be running in them.
+		links.stop()
 		choice.dirty = dirtyArchiveRows(choice.rows)
 
 		question := fmt.Sprintf("Archive %d Works?", len(ids))
@@ -130,7 +142,7 @@ func chooseArchive(ctx context.Context, pio present.IO, active, targets []workli
 
 	result, err := present.Picker(ctx, pio, present.PickerSpec{
 		Title: "Archive Works", Noun: "active", NounOne: "active", ExitLabel: "cancel",
-		Items: items, Direct: direct, Review: review,
+		Items: items, Direct: direct, Review: review, Updates: links.updates,
 	})
 	if err != nil {
 		return archiveChoice{}, err
