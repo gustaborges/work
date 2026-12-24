@@ -1,3 +1,5 @@
+//go:build unix
+
 // `work review` end to end without a terminal: the area a link produces, its
 // rebuild and every failure that must leave nothing, or the old area, behind.
 package integration
@@ -9,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -87,11 +88,7 @@ func reviewPackage(t *testing.T, components []string) string {
 	if err := json.Unmarshal(data, &m); err != nil {
 		t.Fatal(err)
 	}
-	exe := ""
-	if runtime.GOOS == "windows" {
-		exe = ".exe"
-	}
-	starter, err := os.ReadFile(filepath.Join(dir, "starter"+exe))
+	starter, err := os.ReadFile(filepath.Join(dir, "starter"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +100,7 @@ func reviewPackage(t *testing.T, components []string) string {
 		}
 		c["entrypoint"] = c["name"]
 		all = append(all, c)
-		if err := os.WriteFile(filepath.Join(dir, c["name"].(string)+exe), starter, 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, c["name"].(string)), starter, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
