@@ -172,7 +172,7 @@ var roleRules = map[string]roleRule{
 	RoleBacklogProvider: {
 		required:  []string{"name", "role", "entrypoint"},
 		allowed:   []string{"runtime", "display_name", "description"},
-		forbidden: []string{"pattern", "accepts", "on", "manual", "inputs", "key", "discover"},
+		forbidden: []string{"pattern", "accepts", "on", "manual", "inputs", "key", "discover", "describe"},
 	},
 }
 

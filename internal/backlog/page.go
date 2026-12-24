@@ -72,14 +72,14 @@ func (s *Service) ListPage(ctx context.Context, v View, limit int, cursor, searc
 		return Page{}, diag.Wrap(diag.Cancelled, ctx.Err(), "cancelled")
 	}
 	if err != nil {
-		return Page{}, diag.Wrap(diag.BacklogProviderFailed, err, failureText(res, err))
+		return Page{}, diag.Wrap(diag.BacklogProviderFailed, debugCause(err, res), failureText(res, err))
 	}
 	if resp.Status != ipc.BacklogOK {
 		text, ok := statusText[resp.Status]
 		if !ok {
 			text = "The provider returned an unknown status."
 		}
-		return Page{}, diag.New(diag.BacklogProviderFailed, text)
+		return Page{}, diag.Wrap(diag.BacklogProviderFailed, debugCause(nil, res), text)
 	}
 	invalid := func(why string) (Page, error) {
 		return Page{}, diag.New(diag.BacklogProviderFailed, "The provider returned "+why+".")

@@ -231,6 +231,7 @@ func (m *browseModel) receive(msg pageMsg) {
 		}
 	}
 	m.cursors[msg.cursor] = true
+	m.retry = ""
 	m.next, m.stalled = msg.page.Next, added == 0
 	if m.next != "" && m.cursors[m.next] {
 		m.next, m.failed = "", "The provider repeated a continuation; no further pages are requested."
@@ -369,7 +370,7 @@ func (m browseModel) key(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "/":
 			m.editing = true
 		case "r":
-			if m.failed != "" && len(m.rows) > 0 {
+			if m.failed != "" && m.retry != "" {
 				cmd = m.load(m.retry)
 			} else {
 				cmd = m.refresh()
@@ -505,7 +506,7 @@ func (m browseModel) hints(visible int) []keyHint {
 		return append(hints, keyHint{key: "Ctrl+U", label: "Clear"}, keyHint{key: "Tab", label: "Change view"}, keyHint{key: "Esc", label: "Done searching"})
 	}
 	refresh := "Refresh"
-	if m.failed != "" && len(m.rows) > 0 {
+	if m.failed != "" && m.retry != "" {
 		refresh = "Retry"
 	}
 	return append(hints, keyHint{key: "/", label: "Search"}, keyHint{key: "Tab", label: "Change view"},

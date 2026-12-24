@@ -108,3 +108,19 @@ func TestBrowseFitsSmallTerminals(t *testing.T) {
 		t.Error("controls must stay visible")
 	}
 }
+
+func TestBrowseRefreshesAfterARepeatedContinuation(t *testing.T) {
+	m := browser(t, false)
+	m = browseSend(m, pageMsg{gen: m.gen, page: pageOf("c1", "1", "2")})
+	m = browseSend(m, press("down"))
+	m = browseSend(m, pageMsg{gen: m.gen, cursor: "c1", err: errors.New("offline")})
+	m = browseSend(m, press("r"))
+	m = browseSend(m, pageMsg{gen: m.gen, cursor: "c1", page: pageOf("c1", "3")})
+	if !strings.Contains(m.View().Content, "Refresh") {
+		t.Fatal(m.View().Content)
+	}
+	gen := m.gen
+	if m = browseSend(m, press("r")); m.gen == gen {
+		t.Fatal("r did not refresh the view")
+	}
+}

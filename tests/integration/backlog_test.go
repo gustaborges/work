@@ -126,6 +126,10 @@ func TestBacklogPersonalizationFollowsClonesAndRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	run(70, "view", "override", p+"/open", "--config", settings)
+	if err := os.WriteFile(settings, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(2, "view", "override", p+"/open", "--config", settings)
 
 	if got := viewIDs(t, h, clone); len(got) != 3 || got[0] != p+"/custom-mine" || got[1] != p+"/open" {
 		t.Fatalf("clone views = %v", got)
@@ -143,4 +147,21 @@ func TestBacklogPersonalizationFollowsClonesAndRegistration(t *testing.T) {
 		t.Fatalf("config show = %s", out)
 	}
 	run(69, "view", "list")
+}
+
+func TestBacklogOrderKeepsDormantProviders(t *testing.T) {
+	h := newF6Harness(t)
+	repo := filepath.Join(h.root, "demo")
+	a, b := installBacklogFixture(t, h, "alpha"), installBacklogFixture(t, h, "beta")
+	run := func(args ...string) {
+		t.Helper()
+		h.run(t, repo, 0, args...)
+	}
+	run("repository", "backlog", "view", "order", b+"/stuck", b+"/open")
+	run("plugin", "disable", "tracker@beta")
+	run("repository", "backlog", "view", "order", a+"/stuck")
+	run("plugin", "enable", "tracker@beta")
+	if ids := viewIDs(t, h, repo); ids[0] != a+"/stuck" || ids[3] != b+"/stuck" {
+		t.Fatalf("views = %v", ids)
+	}
 }

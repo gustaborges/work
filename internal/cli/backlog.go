@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/spf13/cobra"
@@ -207,6 +208,7 @@ func browseBacklog(ctx context.Context, cmd *cobra.Command, home workhome.Home, 
 	if err != nil {
 		return "", err
 	}
+	printProviderStderr(cmd.ErrOrStderr(), providers)
 	all := backlog.EffectiveViews(providers, svc.Record)
 	views := backlog.Visible(all)
 	if len(views) == 0 {
@@ -217,12 +219,20 @@ func browseBacklog(ctx context.Context, cmd *cobra.Command, home workhome.Home, 
 	for _, p := range providers {
 		labels[p.Label]++
 	}
+	// Page failures are held back while the browser owns the screen.
+	var mu sync.Mutex
+	var failures []error
 	spec := present.BrowseSpec{
 		Title:   "Backlog · " + repo.Context.Name,
 		Initial: backlog.Initial(views, svc.Record),
 		Load: func(ctx context.Context, i int, search, cursor string) (present.BrowsePage, error) {
 			page, err := svc.ListPage(ctx, views[i], backlog.DefaultLimit, cursor, search)
 			if err != nil {
+				if ctx.Err() == nil {
+					mu.Lock()
+					failures = append(failures, err)
+					mu.Unlock()
+				}
 				return present.BrowsePage{}, err
 			}
 			out := present.BrowsePage{Next: page.Next}
@@ -248,6 +258,15 @@ func browseBacklog(ctx context.Context, cmd *cobra.Command, home workhome.Home, 
 		}
 	}
 	res, err := present.Browse(ctx, pio, spec)
+	if os.Getenv("WORK_DEBUG") != "" {
+		mu.Lock()
+		for _, failure := range failures {
+			if cause := errors.Unwrap(failure); cause != nil {
+				fmt.Fprintln(cmd.ErrOrStderr(), cause)
+			}
+		}
+		mu.Unlock()
+	}
 	if err != nil {
 		return "", err
 	}

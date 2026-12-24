@@ -62,6 +62,7 @@ Generated from validator/protocol descriptors. Do not edit.
       ],
       "Forbidden": [
         "accepts",
+        "describe",
         "discover",
         "inputs",
         "key",

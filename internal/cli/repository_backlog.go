@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -106,6 +108,28 @@ func openBacklog(cmd *cobra.Command) (*backlog.Service, error) {
 	return backlog.Open(cmd.Context(), home, repo)
 }
 
+// recoverBeforeChange completes an interrupted administrative write, so that
+// rerunning a settings command works. Read commands leave it in place.
+func recoverBeforeChange(cmd *cobra.Command) error {
+	home, err := workhome.Resolve()
+	if err != nil {
+		return diag.Wrap(diag.BootstrapFailed, err, "cannot locate the Work home directory")
+	}
+	return mutationPreflight(cmd, home)
+}
+
+// printProviderStderr shows what failed providers wrote, under WORK_DEBUG only.
+func printProviderStderr(ui io.Writer, providers []backlog.Provider) {
+	if os.Getenv("WORK_DEBUG") == "" {
+		return
+	}
+	for _, p := range providers {
+		if p.Diagnostic != "" && p.Stderr != "" {
+			fmt.Fprintf(ui, "%s stderr: %s\n", p.Owner.Component, p.Stderr)
+		}
+	}
+}
+
 // discoverViews is openBacklog followed by live discovery.
 func discoverViews(cmd *cobra.Command) (*backlog.Service, []backlog.Provider, []backlog.View, error) {
 	svc, err := openBacklog(cmd)
@@ -116,6 +140,7 @@ func discoverViews(cmd *cobra.Command) (*backlog.Service, []backlog.Provider, []
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	printProviderStderr(cmd.ErrOrStderr(), providers)
 	return svc, providers, backlog.EffectiveViews(providers, svc.Record), nil
 }
 
@@ -131,10 +156,17 @@ func findProvider(providers []backlog.Provider, ref string) (backlog.Provider, e
 	return backlog.Provider{}, diag.Newf(diag.BacklogUnavailable, "no enabled backlog provider %q; see `work repository backlog provider list`", ref)
 }
 
-func findView(views []backlog.View, id string) (backlog.View, error) {
+// findView reports why the owning provider offers no views rather than only
+// that the view is missing.
+func findView(providers []backlog.Provider, views []backlog.View, id string) (backlog.View, error) {
 	for _, v := range views {
 		if v.ID() == id {
 			return v, nil
+		}
+	}
+	for _, p := range providers {
+		if p.Diagnostic != "" && strings.HasPrefix(id, p.Owner.Component+"/") {
+			return backlog.View{}, diag.Newf(diag.BacklogUnavailable, "provider %s is %s: %s", p.Owner.Component, p.Status, p.Diagnostic)
 		}
 	}
 	return backlog.View{}, diag.Newf(diag.BacklogUnavailable, "no view %q; see `work repository backlog view list`", id)
@@ -147,6 +179,9 @@ func readSettings(path string) (json.RawMessage, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, diag.Wrap(diag.Usage, err, "cannot read the settings file")
+	}
+	if len(bytes.TrimSpace(b)) == 0 {
+		return nil, diag.New(diag.Usage, "the settings file is empty")
 	}
 	return b, nil
 }
@@ -234,11 +269,11 @@ func backlogViewList(cmd *cobra.Command, _ []string) error {
 }
 
 func backlogItemList(cmd *cobra.Command, args []string) error {
-	svc, _, views, err := discoverViews(cmd)
+	svc, providers, views, err := discoverViews(cmd)
 	if err != nil {
 		return err
 	}
-	v, err := findView(views, args[0])
+	v, err := findView(providers, views, args[0])
 	if err != nil {
 		return err
 	}
@@ -359,6 +394,9 @@ func backlogProviderSet(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := recoverBeforeChange(cmd); err != nil {
+		return err
+	}
 	svc, providers, _, err := discoverViews(cmd)
 	if err != nil {
 		return err
@@ -393,6 +431,9 @@ func backlogViewAdd(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := recoverBeforeChange(cmd); err != nil {
+		return err
+	}
 	svc, providers, _, err := discoverViews(cmd)
 	if err != nil {
 		return err
@@ -421,11 +462,14 @@ func selectView(cmd *cobra.Command, id string) (*backlog.Service, backlog.View, 
 	if err := rejectJSON(cmd); err != nil {
 		return nil, backlog.View{}, nil, err
 	}
-	svc, _, views, err := discoverViews(cmd)
+	if err := recoverBeforeChange(cmd); err != nil {
+		return nil, backlog.View{}, nil, err
+	}
+	svc, providers, views, err := discoverViews(cmd)
 	if err != nil {
 		return nil, backlog.View{}, nil, err
 	}
-	v, err := findView(views, id)
+	v, err := findView(providers, views, id)
 	return svc, v, views, err
 }
 
@@ -484,7 +528,11 @@ func backlogViewVisibility(hide bool) func(*cobra.Command, []string) error {
 		if v.Custom {
 			return backlog.Invalid("custom views are removed, not hidden")
 		}
-		return publish(cmd, svc, "view visibility", []backlogstate.Owner{v.Ref.Owner}, func(r *backlogstate.Record) {
+		operation := "view show"
+		if hide {
+			operation = "view hide"
+		}
+		return publish(cmd, svc, operation, []backlogstate.Owner{v.Ref.Owner}, func(r *backlogstate.Record) {
 			r.Hidden = slices.DeleteFunc(r.Hidden, func(ref backlogstate.ViewRef) bool { return ref == v.Ref })
 			if hide {
 				r.Hidden = append(r.Hidden, v.Ref)
@@ -518,14 +566,17 @@ func backlogViewOrder(cmd *cobra.Command, args []string) error {
 	if err := rejectJSON(cmd); err != nil {
 		return err
 	}
-	svc, _, views, err := discoverViews(cmd)
+	if err := recoverBeforeChange(cmd); err != nil {
+		return err
+	}
+	svc, providers, views, err := discoverViews(cmd)
 	if err != nil {
 		return err
 	}
 	var refs []backlogstate.ViewRef
 	var owners []backlogstate.Owner
 	for _, id := range args {
-		v, err := findView(views, id)
+		v, err := findView(providers, views, id)
 		if err != nil {
 			return err
 		}
@@ -534,7 +585,17 @@ func backlogViewOrder(cmd *cobra.Command, args []string) error {
 		}
 		refs, owners = append(refs, v.Ref), append(owners, v.Ref.Owner)
 	}
-	return publish(cmd, svc, "view order", owners, func(r *backlogstate.Record) { r.Order = refs })
+	return publish(cmd, svc, "view order", owners, func(r *backlogstate.Record) {
+		next := slices.Clone(refs)
+		// Entries with no visible view now may belong to a dormant or failing
+		// provider, whose settings are kept.
+		for _, old := range r.Order {
+			if !slices.ContainsFunc(views, func(v backlog.View) bool { return v.Ref == old && !v.Hidden }) {
+				next = append(next, old)
+			}
+		}
+		r.Order = next
+	})
 }
 
 func backlogViewPrefer(cmd *cobra.Command, args []string) error {
@@ -558,6 +619,9 @@ func backlogReset(cmd *cobra.Command, _ []string) error {
 	yes, _ := cmd.Flags().GetBool("yes")
 	if !yes && !present.IsInteractive() {
 		return diag.New(diag.Usage, "pass --yes to reset without a terminal")
+	}
+	if err := recoverBeforeChange(cmd); err != nil {
+		return err
 	}
 	svc, err := openBacklog(cmd)
 	if err != nil {

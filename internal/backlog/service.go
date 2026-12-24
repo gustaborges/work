@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/gustaborges/work/internal/adminstate"
 	"github.com/gustaborges/work/internal/backlogstate"
@@ -47,6 +47,8 @@ type Provider struct {
 	Response   ipc.BacklogDiscoverResponse
 	RepoSchema *Schema
 	ViewSchema *Schema
+	// Stderr is the bounded tail of the discovery call's stderr, for WORK_DEBUG.
+	Stderr string
 	// RepoConfig is the effective repository configuration sent on list calls.
 	RepoConfig json.RawMessage
 }
@@ -99,6 +101,7 @@ func (s *Service) discover(ctx context.Context, c registry.Component) Provider {
 		sent = json.RawMessage(`{}`)
 	}
 	res, err := s.invoke(ctx, c, ipc.BacklogDiscoverInput{Operation: ipc.BacklogDiscover, Repository: s.Repo.Context, RepositoryConfig: sent}, &p.Response)
+	p.Stderr = stderrTail(res)
 	if err != nil {
 		return fail(ipc.BacklogExecutionFailed, failureText(res, err))
 	}
@@ -154,6 +157,21 @@ func (s *Service) invoke(ctx context.Context, c registry.Component, in, out any)
 	return res, err
 }
 
+func stderrTail(res ipc.Result) string { return strings.TrimSpace(string(res.Stderr)) }
+
+// debugCause keeps the provider's stderr on the error chain, which is printed
+// only under WORK_DEBUG.
+func debugCause(err error, res ipc.Result) error {
+	tail := stderrTail(res)
+	switch {
+	case tail == "":
+		return err
+	case err == nil:
+		return errors.New("stderr: " + tail)
+	}
+	return fmt.Errorf("%w\nstderr: %s", err, tail)
+}
+
 // failureText explains a failed call without interpolating provider output.
 func failureText(res ipc.Result, err error) string {
 	switch {
@@ -171,4 +189,6 @@ func failureText(res ipc.Result, err error) string {
 
 func safe(v string) string { return pluginadmin.SafeText(strings.TrimSpace(v)) }
 
-func printable(v string) bool { return !strings.ContainsFunc(v, unicode.IsControl) }
+// printable reports whether v can be shown as is: no control or format
+// characters.
+func printable(v string) bool { return pluginadmin.SafeText(v) == v }
