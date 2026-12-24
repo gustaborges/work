@@ -199,6 +199,13 @@ func Run(ctx context.Context, p Params) (Result, error) {
 	}
 
 	baseObject, _ := repo.Run("rev-parse", "--short", p.BaseRefname)
+	// The worktree's head is the commit the Work starts from in every mode,
+	// including an existing local branch that differs from BaseRefname. It is
+	// optional in the snapshot, so a failed lookup only leaves it out.
+	baseCommit, err := gitx.Open(worktreePath).Run("rev-parse", "--verify", "HEAD")
+	if err != nil {
+		baseCommit = ""
+	}
 
 	if r, err, done := cancelled(); done {
 		return r, err
@@ -209,6 +216,7 @@ func Run(ctx context.Context, p Params) (Result, error) {
 		return fail(diag.MaterializationFailed, nil, "injected failure at step: snapshot")
 	}
 	state, row, prov := build(p, dirPath, worktreePath, snapshotPath)
+	state.Work.BaseCommit = strings.TrimSpace(baseCommit)
 	if err := work.Write(snapshotPath, state); err != nil {
 		return fail(diag.MaterializationFailed, err, "cannot write work-state.json")
 	}

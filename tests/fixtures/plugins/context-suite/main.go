@@ -46,7 +46,7 @@ func run(role string, stdin io.Reader, stdout io.Writer) error {
 	case "starter":
 		return runStarter(mode, data, stdout)
 	case "linker", "linker2":
-		return runLinker(role, mode, stdout)
+		return runLinker(role, mode, data, stdout)
 	case "importer", "importer2":
 		return runImporter(role, mode, data, stdout)
 	}
@@ -98,13 +98,13 @@ func runStarter(mode string, stdin []byte, stdout io.Writer) error {
 	}
 	switch mode {
 	case "modes":
-		out["links"] = map[string]any{"github.pull_request": "https://example.test/shared"}
-		out["modes"] = map[string]any{"new": map[string]any{"links": map[string]any{"github.pull_request": "https://example.test/selected"}}}
+		out["links"] = map[string]any{"scm.pull_request": "https://example.test/shared"}
+		out["modes"] = map[string]any{"new": map[string]any{"links": map[string]any{"scm.pull_request": "https://example.test/selected"}}}
 	case "bad-mode":
-		out["modes"] = map[string]any{"fork": map[string]any{"links": map[string]any{"github.pull_request": nil}}}
+		out["modes"] = map[string]any{"fork": map[string]any{"links": map[string]any{"scm.pull_request": nil}}}
 	case "context":
-		out["meta"] = map[string]any{"github.pull_request.number": 212}
-		out["links"] = map[string]any{"github.pull_request": "https://example.test/pr/212"}
+		out["meta"] = map[string]any{"scm.pull_request.number": 212}
+		out["links"] = map[string]any{"scm.pull_request": "https://example.test/pr/212"}
 	case "bad-key":
 		out["links"] = map[string]any{"GitHub.PR": "x"}
 	case "foreign-private":
@@ -113,8 +113,28 @@ func runStarter(mode string, stdin []byte, stdout io.Writer) error {
 	return json.NewEncoder(stdout).Encode(out)
 }
 
-func runLinker(role, mode string, stdout io.Writer) error {
-	value := func(v any) error { return json.NewEncoder(stdout).Encode(map[string]any{"value": v}) }
+func runLinker(role, mode string, stdin []byte, stdout io.Writer) error {
+	var in struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(stdin, &in); err != nil || len(in.Items) == 0 {
+		return fmt.Errorf("invalid input: items missing")
+	}
+	// reply answers every item with the same fields.
+	reply := func(fields map[string]any) error {
+		items := []map[string]any{}
+		for _, item := range in.Items {
+			answer := map[string]any{"id": item.ID}
+			for k, v := range fields {
+				answer[k] = v
+			}
+			items = append(items, answer)
+		}
+		return json.NewEncoder(stdout).Encode(map[string]any{"items": items})
+	}
+	value := func(v string) error { return reply(map[string]any{"value": v}) }
 	switch mode {
 	case "value-inherited":
 		if err := value("https://example.test/inherited"); err != nil {
@@ -135,6 +155,11 @@ func runLinker(role, mode string, stdout io.Writer) error {
 	case "none":
 		_, err := io.WriteString(stdout, "{}\n")
 		return err
+	case "described":
+		return reply(map[string]any{"value": "https://example.test/pr/212", "label": "#212",
+			"status": map[string]any{"text": "open", "tone": "success"}})
+	case "item-error":
+		return reply(map[string]any{"error": "HTTP 401"})
 	case "empty-value":
 		return value("")
 	case "exit1":

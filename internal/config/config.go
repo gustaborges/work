@@ -12,12 +12,15 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/gustaborges/work/internal/atomicfile"
 	"github.com/gustaborges/work/internal/diag"
 	"github.com/gustaborges/work/internal/jsonx"
 	"github.com/gustaborges/work/internal/pluginid"
+	"github.com/gustaborges/work/internal/semconv"
 )
 
 // Schema is the only supported work.json schema.
@@ -36,6 +39,33 @@ type Config struct {
 	RepositoryRoots      []string             `json:"repository_roots"`
 	RepositoryResolution RepositoryResolution `json:"repository_resolution"`
 	Marketplaces         []Marketplace        `json:"marketplaces"`
+	// ListLinks is a pointer so that an explicit empty list, which turns the
+	// column off, survives a rewrite of the file. Read it through ListedLinks.
+	ListLinks     *[]string `json:"list_links,omitempty"`
+	LinkFreshness string    `json:"link_freshness,omitempty"`
+}
+
+// Defaults of the settings that govern link lists.
+const (
+	defaultListLink  = "scm.pull_request"
+	defaultFreshness = 10 * time.Minute
+)
+
+// ListedLinks returns the link keys the resume and archive lists show, in
+// priority order. Empty means the lists show none.
+func (c *Config) ListedLinks() []string {
+	if c.ListLinks == nil {
+		return []string{defaultListLink}
+	}
+	return slices.Clone(*c.ListLinks)
+}
+
+// Freshness is how long a checked link is left alone by background refresh.
+func (c *Config) Freshness() time.Duration {
+	if d, err := time.ParseDuration(c.LinkFreshness); err == nil && d >= 0 {
+		return d
+	}
+	return defaultFreshness
 }
 
 // RepositoryResolution holds the ordered Repository Locator policy. Entries are
@@ -108,6 +138,18 @@ func (c *Config) Validate() error {
 		}
 		if strings.TrimSpace(m.Source) == "" {
 			return fmt.Errorf("marketplace %q has no source", m.Name)
+		}
+	}
+	if c.ListLinks != nil {
+		for _, key := range *c.ListLinks {
+			if err := semconv.ValidKey(key); err != nil || semconv.IsPrivate(key) {
+				return fmt.Errorf("list_links: %q is not a public link key", key)
+			}
+		}
+	}
+	if c.LinkFreshness != "" {
+		if d, err := time.ParseDuration(c.LinkFreshness); err != nil || d < 0 {
+			return fmt.Errorf("link_freshness: %q is not a duration of zero or more, such as \"10m\"", c.LinkFreshness)
 		}
 	}
 	return nil

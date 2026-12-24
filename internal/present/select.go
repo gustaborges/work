@@ -3,6 +3,7 @@ package present
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -20,6 +21,12 @@ type SelectSpec[T any] struct {
 	Filterable       bool
 	GapBeforeOptions bool
 	Receipt          func(Option[T]) string
+	// Updates, when set, changes option columns while the list is open. It is
+	// read until closed; the sender must not block on it once the list is gone.
+	Updates <-chan RowUpdate
+	// Open, when set, lets "o" open the focused row's Column.URL. It runs off
+	// the UI loop and returns a notice to show, or "".
+	Open func(url string) string
 }
 
 type selectModel[T any] struct {
@@ -35,18 +42,26 @@ type selectModel[T any] struct {
 	visible []int // indices into spec.Options, for the active tab + filter
 	cursor  int   // index into visible
 	offset  int   // first visible row
+	// held is an option kept listed although an update stopped it matching the
+	// filter, so the cursor never jumps to another one; -1 when there is none.
+	held int
 
 	twoLine bool
 	state   listState
 	chosen  int // index into spec.Options; -1 until chosen
 	receipt string
+	// notice reports on the last "o" until the next key press.
+	notice string
 }
 
 func newSelectModel[T any](io IO, spec SelectSpec[T]) selectModel[T] {
+	// Updates change options in place, which must not reach the caller's slice.
+	spec.Options = slices.Clone(spec.Options)
 	m := selectModel[T]{
 		baseFrame: newBaseFrame(io),
 		spec:      spec,
 		chosen:    -1,
+		held:      -1,
 		twoLine:   anySecondary(spec.Options),
 	}
 	if spec.Grouped {
@@ -74,7 +89,7 @@ func (m *selectModel[T]) refilter() {
 		if group != "" && o.Group != group {
 			continue
 		}
-		if matchesFilter(o, m.filter) {
+		if i == m.held || matchesFilter(o, m.filter) {
 			m.visible = append(m.visible, i)
 		}
 	}
@@ -103,12 +118,15 @@ func (m selectModel[T]) listChrome() ([]string, []string) {
 		if m.spec.Filterable {
 			hints = append(hints, keyHint{key: "/", label: "filter"})
 		}
+		if m.opens() {
+			hints = append(hints, keyHint{key: openKey, label: "open link"})
+		}
 		hints = append(hints, keyHint{key: "q/esc", label: "quit"})
 	}
 	if len(m.tabs) > 1 {
 		hints = append([]keyHint{{key: "←/→", label: "switch"}}, hints...)
 	}
-	foot := m.footer(hints)
+	foot := append(m.noticeLines(m.notice), m.footer(hints)...)
 	if m.spec.Description != "" {
 		desc := strings.Split(m.th.Muted.Render(Wrap(m.spec.Description, m.w)), "\n")
 		entryHeight := 1
@@ -125,7 +143,41 @@ func (m selectModel[T]) listChrome() ([]string, []string) {
 	return head, foot
 }
 
-func (m selectModel[T]) Init() tea.Cmd { return nil }
+// opens reports whether any option has a link "o" could open.
+func (m selectModel[T]) opens() bool {
+	return m.spec.Open != nil && slices.ContainsFunc(m.spec.Options, func(o Option[T]) bool {
+		return o.Column != nil && o.Column.URL != ""
+	})
+}
+
+func (m selectModel[T]) Init() tea.Cmd { return m.listen() }
+
+func (m selectModel[T]) listen() tea.Cmd { return waitForRow(m.spec.Updates) }
+
+// apply changes one option's column, keeping the cursor on the same option.
+func (m *selectModel[T]) apply(u RowUpdate) {
+	i := slices.IndexFunc(m.spec.Options, func(o Option[T]) bool { return o.ID == u.ID })
+	if i < 0 {
+		return
+	}
+	focused := -1
+	if m.cursor < len(m.visible) {
+		focused = m.visible[m.cursor]
+	}
+	column := u.Column
+	m.spec.Options[i].Column = &column
+	m.held = focused
+	m.refilter()
+	if at := slices.Index(m.visible, focused); at >= 0 {
+		m.cursor, m.offset = clampScroll(at, m.offset, len(m.visible), m.rows())
+	}
+}
+
+// requery applies a changed filter from the top of the list.
+func (m *selectModel[T]) requery() {
+	m.held, m.cursor, m.offset = -1, 0, 0
+	m.refilter()
+}
 
 func (m selectModel[T]) withFrame(f baseFrame) stepModel {
 	m.baseFrame = f
@@ -138,13 +190,23 @@ func (m selectModel[T]) Update(msg tea.Msg) (stepModel, tea.Cmd) {
 		return m, nil
 	}
 	switch msg := msg.(type) {
+	case RowUpdate:
+		m.apply(msg)
+		return m, m.listen()
+	case openedMsg:
+		m.notice = msg.notice
+		m.refilter()
+		return m, nil
 	case tea.KeyPressMsg:
+		if m.notice != "" {
+			m.notice = ""
+			m.refilter()
+		}
 		return m.handleKey(msg)
 	case tea.PasteMsg:
 		if m.filtering {
 			m.filter += collapseToLine(msg.Content)
-			m.cursor, m.offset = 0, 0
-			m.refilter()
+			m.requery()
 		}
 		return m, nil
 	}
@@ -161,15 +223,14 @@ func (m selectModel[T]) handleKey(key tea.KeyPressMsg) (stepModel, tea.Cmd) {
 	if m.filtering {
 		switch s {
 		case "esc":
-			m.filter, m.filtering = "", false
+			m.filter, m.filtering, m.held = "", false, -1
 			m.refilter()
 		case "enter":
 			return m.choose()
 		case "backspace":
 			if r := []rune(m.filter); len(r) > 0 {
 				m.filter = string(r[:len(r)-1])
-				m.cursor, m.offset = 0, 0
-				m.refilter()
+				m.requery()
 			}
 		case "up":
 			m.move(-1)
@@ -180,8 +241,7 @@ func (m selectModel[T]) handleKey(key tea.KeyPressMsg) (stepModel, tea.Cmd) {
 		default:
 			if key.Mod&^tea.ModShift == 0 && key.Text != "" {
 				m.filter += key.Text
-				m.cursor, m.offset = 0, 0
-				m.refilter()
+				m.requery()
 			}
 		}
 		return m, nil
@@ -197,6 +257,13 @@ func (m selectModel[T]) handleKey(key tea.KeyPressMsg) (stepModel, tea.Cmd) {
 		}
 	case "enter":
 		return m.choose()
+	case openKey:
+		if m.spec.Open != nil && m.cursor < len(m.visible) {
+			notice, cmd := openRow(m.spec.Open, m.spec.Options[m.visible[m.cursor]].Column)
+			m.notice = notice
+			m.refilter()
+			return m, cmd
+		}
 	case "up", "k":
 		m.move(-1)
 	case "down", "j":
@@ -222,8 +289,7 @@ func (m *selectModel[T]) switchTab(key string) {
 		m.active = (m.active + 1) % len(m.tabs)
 	}
 	m.filter, m.filtering = "", false
-	m.cursor, m.offset = 0, 0
-	m.refilter()
+	m.requery()
 }
 
 func (m selectModel[T]) choose() (stepModel, tea.Cmd) {
@@ -274,7 +340,11 @@ func (m selectModel[T]) body(width, height int) string {
 		}
 		idx := m.visible[i]
 		opt := m.spec.Options[idx]
-		out = append(out, m.optionRow(RowSpec{Width: m.w, Focused: i == m.cursor, Primary: opt.Primary, Secondary: opt.Secondary})...)
+		if opt.Column != nil {
+			out = append(out, m.workRowLines(workRow{focused: i == m.cursor, name: opt.Primary, detail: opt.Secondary, column: *opt.Column})...)
+		} else {
+			out = append(out, m.optionRow(RowSpec{Width: m.w, Focused: i == m.cursor, Primary: opt.Primary, Secondary: opt.Secondary})...)
+		}
 	}
 	if scrolling {
 		out = append(out, m.th.Muted.Render(fmt.Sprintf("  %d–%d of %d", first+1, end, len(m.visible))))

@@ -9,6 +9,7 @@ import (
 	"github.com/gustaborges/work/internal/diag"
 	"github.com/gustaborges/work/internal/extension"
 	"github.com/gustaborges/work/internal/plugin"
+	"github.com/gustaborges/work/internal/pluginadmin"
 	"github.com/gustaborges/work/internal/present"
 	"github.com/gustaborges/work/internal/projection"
 	"github.com/gustaborges/work/internal/registry"
@@ -18,7 +19,7 @@ import (
 
 func newLinkCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use: "link [LINKER] [VALUE]", Short: "Associate a link with the current Work",
+		Use: "link [LINKER] [VALUE]", Short: "Add a link to the current Work",
 		SilenceErrors: true, SilenceUsage: true,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 && args[0] == "" {
@@ -60,24 +61,24 @@ func newLinkCmd() *cobra.Command {
 			} else {
 				choices := extension.ManualCandidates(reg, plugin.RoleLinker, extension.Subject{State: current.State, WorktreePath: current.WorktreePath})
 				if len(choices) == 0 {
-					return noManualCandidates(plugin.RoleLinker)
+					return diag.New(diag.NoEligibleComponent, "nothing can be linked to this Work: no installed plugin offers a link for it").WithHint("To add one, install or enable a plugin that offers it; see `work plugin list`.")
 				}
-				answers, err := present.Wizard(cmd.Context(), contextIO(cmd), present.WizardSpec{Title: "Link a Work", Steps: []present.Step{
+				answers, err := present.Wizard(cmd.Context(), contextIO(cmd), present.WizardSpec{Title: "Add a link", Steps: []present.Step{
 					present.SelectStep("provider", func(present.Answers) (present.SelectSpec[registry.Component], error) {
 						if len(args) > 0 {
 							return present.SelectSpec[registry.Component]{}, present.StepResolved(selected)
 						}
 						options := manualOptions(choices)
-						return present.SelectSpec[registry.Component]{Title: "Choose a Linker", Options: options, Filterable: true, Receipt: func(o present.Option[registry.Component]) string { return o.Value.QualifiedName() }}, nil
+						return present.SelectSpec[registry.Component]{Title: "What do you want to link?", Options: options, Filterable: true, Receipt: func(o present.Option[registry.Component]) string { return o.Primary }}, nil
 					}),
 					present.InputStep("value", func(a present.Answers) (present.InputSpec, error) {
 						c := a.Value("provider").(registry.Component)
-						return present.InputSpec{Title: "Link value", Description: c.Key, Validate: func(_ context.Context, s string) error {
+						return present.InputSpec{Title: linkName(c), Description: "Paste its address or reference", Validate: func(_ context.Context, s string) error {
 							if s == "" {
-								return fmt.Errorf("enter a non-empty value")
+								return fmt.Errorf("enter the address or reference")
 							}
 							return nil
-						}, Receipt: func(string) string { return "value supplied" }}, nil
+						}, Receipt: pluginadmin.SafeText}, nil
 					}),
 				}})
 				if err != nil {
@@ -107,7 +108,7 @@ func newLinkCmd() *cobra.Command {
 					fmt.Fprintln(cmd.ErrOrStderr(), "debug: "+note)
 				}
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "work: linked %s %s %s\n", result.State.Work.ID, selected.Key, selected.QualifiedName())
+			fmt.Fprintf(cmd.OutOrStdout(), "work: linked %s %s\n", linkName(selected), pluginadmin.SafeText(value))
 			return nil
 		},
 	}

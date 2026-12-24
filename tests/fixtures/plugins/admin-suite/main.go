@@ -56,7 +56,17 @@ func main() {
 	case "starter":
 		out = map[string]any{"repository": map[string]string{"name": os.Getenv("WORK_ADMIN_NAME")}}
 	case "linker":
-		out = map[string]string{"value": "https://example.test/admin"}
+		var in struct {
+			Items []struct {
+				ID string `json:"id"`
+			} `json:"items"`
+		}
+		_ = json.Unmarshal(data, &in)
+		items := []map[string]string{}
+		for _, item := range in.Items {
+			items = append(items, map[string]string{"id": item.ID, "value": "https://example.test/admin"})
+		}
+		out = map[string]any{"items": items}
 	case "importer":
 		var in struct {
 			OutputDir string `json:"output_dir"`

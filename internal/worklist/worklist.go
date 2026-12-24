@@ -5,6 +5,7 @@ import (
 
 	"github.com/gustaborges/work/internal/projection"
 	"github.com/gustaborges/work/internal/reltime"
+	workstate "github.com/gustaborges/work/internal/work"
 )
 
 // WorkRow is the presentation model the resume and archive pickers render and
@@ -26,6 +27,35 @@ type WorkRow struct {
 	DisplayName string
 	// RelativeTime is a coarse "3 hours ago"-style phrase for LastAccessedAt.
 	RelativeTime string
+	// Link is the Work's first listed link, or nil. AttachLinks fills it.
+	Link *Link
+}
+
+// Link is a saved link of a Work with what is known about it.
+type Link struct {
+	Key, Value string
+	Details    workstate.LinkDetails
+}
+
+// AttachLinks sets each row's Link to the first of keys, in order, for which
+// its snapshot holds a link. A snapshot that cannot be read leaves the row
+// without one; the lists do not fail over it.
+func AttachLinks(rows []WorkRow, keys []string) {
+	if len(keys) == 0 {
+		return
+	}
+	for i := range rows {
+		state, err := workstate.Read(rows[i].SnapshotPath)
+		if err != nil {
+			continue
+		}
+		for _, key := range keys {
+			if value := state.Links[key]; value != "" {
+				rows[i].Link = &Link{Key: key, Value: value, Details: state.LinkDetails[key]}
+				break
+			}
+		}
+	}
 }
 
 // Outcome is the result of resolving an explicit id.

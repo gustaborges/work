@@ -2,6 +2,7 @@ package extension
 
 import (
 	"context"
+	"maps"
 	"time"
 
 	"github.com/gustaborges/work/internal/adminstate"
@@ -23,14 +24,13 @@ type runner struct {
 func newRunner(c Context) *runner {
 	st := *c.State
 	st.Links = cloneLinks(c.State.Links)
+	st.LinkDetails = maps.Clone(c.State.LinkDetails)
 	return &runner{c: c, state: &st}
 }
 
 func cloneLinks(in map[string]string) map[string]string {
 	out := make(map[string]string, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
+	maps.Copy(out, in)
 	return out
 }
 

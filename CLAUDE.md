@@ -1,13 +1,11 @@
 <!-- SPECKIT START -->
 For technologies, project structure, commands and active feature guidance, read
-`specs/010-agent-skills/plan.md`.
+`specs/011-link-descriptions/plan.md`.
 
-Active feature: **010 — Agent Skills for Work Plugin Authors**. Implementation
-is in progress against develop revision 161cf23. The owner approved S0;
-PRD FR-87–91, ADR-0032–34 and ADD-0001 govern the feature. Remaining task and
-validation evidence is recorded under specs/010-agent-skills/.
-Stack remains Go 1.26/Cobra and existing portable filesystem/locking helpers;
-no dependency upgrades or Work state/schema changes.
+Active feature: **011 — Link Descriptions and Refresh**, spanning this repository and
+`work-cli-marketplace` (worktrees side by side, same branch name). Spec, plan,
+contracts and tasks are under specs/011-link-descriptions/. Stack remains Go 1.26
+with no dependency upgrades; Work state moves to schema 4 (additive).
 
 <!-- SPECKIT END -->
 

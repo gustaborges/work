@@ -150,6 +150,7 @@ failure/restart checks and platform limits.
 
 ```text
 work status [WORK] [--json]
+work refresh [WORK]...
 work link [LINKER] [VALUE]
 work import [IMPORTER]
 ```
@@ -165,8 +166,9 @@ work import my-package/importer
 ```
 
 `status` displays the canonical ID, lifecycle state, branch, location and saved
-links. An explicit complete Work ID also works outside the Work and can inspect
-archives. Status does not execute Git or plugins, update access times, repair an
+links, with the label, status and check time a Linker last reported for each. An
+explicit Work (see [naming a Work](#naming-a-work)) also works outside the Work
+and can inspect archives. Status does not execute Git or plugins, update access times, repair an
 index or create state. For an old unconfigured workspace without an index hint,
 enter the Work's directory and run `work status` there.
 
@@ -199,6 +201,50 @@ including `--json=false`. All three commands leave your shell position unchanged
 
 See the [F6 validation guide](specs/007-on-demand-context/quickstart.md) for an
 offline fixture demonstration, failure scenarios and verification evidence.
+
+## Links and their status
+
+```sh
+work refresh                  # every active Work, from any directory
+work refresh . ~/work/in-progress/acme-api_add-retry-logic
+```
+
+`work refresh` asks the installed Linkers to find missing links and to describe
+saved ones. It prints one line per saved link of each Work, then a summary:
+
+```text
+  acme-api  add-retry-logic  #433  open    new
+  acme-api  flaky-test       #431  merged  was open
+  acme-web  calculator       -
+work: checked 3 Works: 1 new, 1 changed
+```
+
+A link you set with `work link` is described but never replaced; other links may
+be replaced by a newer one the Linker knows about. A check that fails keeps the
+saved values (`not checked, last seen …`) and the command exits `67` after saving
+everything that worked. Refresh never runs Importers.
+
+The `work resume` and `work archive` lists show the same label and status in a
+right-hand column that the filter searches. Press `o` to open the focused Work's link in the
+browser. They open without waiting for any
+plugin and recheck stale links in place while open. Two settings in
+`~/.work/config/work.json` control this:
+
+```jsonc
+{
+  "list_links": ["scm.pull_request"], // keys to show, first one a Work has wins; [] shows none
+  "link_freshness": "10m"             // how old a check may be before a list rechecks it
+}
+```
+
+Final statuses, such as a merged pull request, are not rechecked by the lists;
+`work refresh` checks them anyway.
+
+## Naming a Work
+
+Wherever `status`, `refresh`, `resume` or `archive` take a Work, you can give its
+ID or any path inside it: the Work directory, its `worktree/`, or a file there.
+`work archive .` archives the Work you are in.
 
 ## Shell integration (optional but recommended)
 
@@ -305,7 +351,7 @@ fixed order (`<plugin>@<marketplace>/<name>` ascending, Linkers first):
 
 ```
 work: running acme/pr-linker (discover)
-work: acme/pr-linker: linked github.pull_request
+work: acme/pr-linker: linked scm.pull_request
 work: running acme/notes-importer (import)
 work: acme/notes-importer: imported 2 item(s)
 ```
@@ -329,6 +375,13 @@ Plugin authors: the manifest shapes are in
 protocol in `.../extension-protocol.md`, and the published key grammar (Semantic
 Conventions v1) in `.../semantic-conventions.md`.
 
+Linkers use the batched protocol, which replaces the one in that document: up to
+20 items per run on stdin, each asking to discover a link or to describe one. A
+Linker may declare `describe` (with an optional URL `pattern`) and subscribe its
+discovery to `refresh:requested`. See the
+[Linker protocol](specs/011-link-descriptions/contracts/linker-protocol.md) and
+the [keys added in Semantic Conventions 1.1](specs/011-link-descriptions/contracts/semantic-conventions.md).
+
 ## Walkthrough — `work resume`
 
 Return to an existing in-progress Work. The list is ordered by last access, most
@@ -339,10 +392,11 @@ projection) and repositions your shell into its worktree.
 
 ```sh
 work resume
-  → demo  add-retry-logic
-      just now • add-retry-logic
-    demo  flaky-test
-      2 hours ago • flaky-test
+  ❯ demo  add-retry-logic                                  #433 open
+    just now • add-retry-logic
+
+    demo  flaky-test                                       #431 merged
+    2 hours ago • flaky-test
   ↑/↓ or j/k to move · / to filter · Enter to pick · q/Esc to cancel
 ```
 
@@ -355,7 +409,8 @@ work: path /home/you/work/in-progress/acme-api_add-retry-logic/worktree
 
 ### Non-interactive
 
-Pass the Work's opaque `id` (the `01…` ULID — never the slug); no list is shown:
+Pass the Work's opaque `id` (the `01…` ULID — never the slug) or a path inside it;
+no list is shown:
 
 ```sh
 work resume 01K4RA6M9QF3B7YV2ZP8XW1E0T
@@ -377,9 +432,11 @@ Work failing never rolls back a Work already archived in the same run.
 
 ```sh
 work archive
-  → ❯ [x] demo  spike              ! Uncommitted changes
-      [x] demo  add-retry-logic
-      [ ] demo  flaky-test
+  → ❯ [x] demo  spike
+          3 days ago • spike                               ! Uncommitted changes
+
+      [ ] demo  add-retry-logic                            #433 open
+          just now • add-retry-logic
   Space toggle · / filter · i details · Enter review · Esc cancel
 ```
 
@@ -390,7 +447,7 @@ everything. Results print in the terminal once the review is accepted.
 
 ### Non-interactive
 
-Requires both explicit `id`s and `--yes`:
+Requires explicit `id`s or paths, and `--yes`:
 
 ```sh
 work archive 01K4RA6M9QF3B7YV2ZP8XW1E0T 01K4RB… --yes
@@ -407,7 +464,7 @@ work: archived 2 of 2
 
 | Flag | Meaning |
 |---|---|
-| `WORK…` | one or more Work `id`s (opaque ULIDs); omit to pick interactively |
+| `WORK…` | one or more Work `id`s (opaque ULIDs) or paths inside Works; omit to pick interactively |
 | `--yes` | confirm up front; requires explicit `id`s and skips every screen |
 | `--force-dirty` | archive a Work whose worktree has uncommitted or untracked changes |
 
@@ -418,7 +475,7 @@ you used the picker or supplied an explicit Work id. Approval applies only to th
 Unknown or already-archived `id`s in a batch are reported and skipped, not fatal.
 `--json` is rejected.
 
-## Canonical snapshot — schema 3
+## Canonical snapshot — schema 4
 
 F2 moves `work-state.json` to **schema 2**, an additive superset of schema 1:
 `status` gains `archived`, a new `archived_at` appears (present only when the Work
@@ -426,7 +483,9 @@ is archived), and `last_accessed_at` is now mutable. Readers still accept schema
 files; the first write upgrades a file in place. F5 adds schema 3 for the current
 saved-context model; administrative operations retain schema 3 and SQLite
 `user_version` 3. Plugin state, convention memory and recovery journals live outside
-Work snapshots. Plugins never read or write the `work` object (ADR-0013).
+Work snapshots. Schema 4 adds `link_details` (label, status, check time and whether
+you set the value) and `work.base_commit`, the commit the Work started from. Older
+snapshots stay readable. Plugins never read or write the `work` object (ADR-0013).
 
 ## Transactional guarantee
 
@@ -455,7 +514,7 @@ only a warning; it never rolls the Work back.
 | 16 | `bootstrap-failed` | `git` missing/too old, or the seed package could not be installed |
 | 17 | `materialization-failed` | a step failed during creation; all effects were rolled back |
 | 20 | `cancelled` | declined at the confirmation prompt, or interrupted before commit |
-| 21 | `target-not-found` | no Work has the `id` given to `work resume` / `work archive` |
+| 21 | `target-not-found` | the argument names no Work: unknown `id`, or a path outside every Work |
 | 22 | `target-archived` | the `id` names an archived Work (cannot be resumed / already archived) |
 | 23 | `dirty-worktree` | the sole non-interactive `work archive` target has uncommitted changes and no `--force-dirty` |
 | 24 | `archive-failed` | a post-commit archive step failed; the Work is archived on disk, the index self-heals next run |
@@ -467,6 +526,7 @@ only a warning; it never rolls the Work back.
 | 54 | `administration-recovery-required` | pending or unsafe evidence prevents coherent administration |
 | 55 | `administration-cleanup-failed` | changes committed; rerun a mutating command to finish cleanup |
 | 56 | `administration-busy` | administration lock acquisition timed out |
+| 67 | `refresh-failed` | `work refresh` could not check some links; the others were saved |
 
 Existing plugin, repository and extension categories 26–49 retain their codes and
 tokens; see `internal/diag/diag.go` for the complete category inventory.

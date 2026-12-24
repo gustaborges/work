@@ -1,0 +1,32 @@
+{
+  "name": "refresh-suite",
+  "version": "1.0.0",
+  "components": [
+    {
+      "name": "linker",
+      "role": "linker",
+      "key": "scm.pull_request",
+      "entrypoint": "linker",
+      "discover": {
+        "automatic": true,
+        "on": [{"event": "refresh:requested"}],
+        "inputs": ["work:branch", "work:worktree_path"]
+      },
+      "describe": {"pattern": "^https://example\\.test/", "inputs": ["work:branch"]},
+      "manual": {"display_name": "Refresh Linker"}
+    },
+    {
+      "name": "linker2",
+      "role": "linker",
+      "key": "scm.pull_request",
+      "entrypoint": "linker2",
+      "discover": {
+        "automatic": true,
+        "on": [{"event": "refresh:requested"}],
+        "inputs": ["work:branch"]
+      },
+      "describe": {"pattern": "^https://example\\.test/", "inputs": ["work:branch"]}
+    }
+  ],
+  "conventions": []
+}

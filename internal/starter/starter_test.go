@@ -291,10 +291,10 @@ func TestInvokeCarriesMetaAndLinks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Invoke: %v", err)
 	}
-	if got := ref.Links["github.pull_request"]; got != "https://example.test/pr/212" {
+	if got := ref.Links["scm.pull_request"]; got != "https://example.test/pr/212" {
 		t.Errorf("Links = %v", ref.Links)
 	}
-	if got := ref.Meta["github.pull_request.number"]; got != float64(212) {
+	if got := ref.Meta["scm.pull_request.number"]; got != float64(212) {
 		t.Errorf("Meta = %v", ref.Meta)
 	}
 	if err := ValidateResponse(ref, "publisher-plugin"); err != nil {
@@ -309,15 +309,15 @@ func TestValidateResponsePublishedKeys(t *testing.T) {
 		wantKey string // empty: valid
 	}{
 		{"valid public keys", Reference{
-			Meta:  map[string]any{"github.pull_request.number": 1},
-			Links: map[string]string{"github.pull_request": "https://x"},
+			Meta:  map[string]any{"scm.pull_request.number": 1},
+			Links: map[string]string{"scm.pull_request": "https://x"},
 		}, ""},
 		{"own private key", Reference{Meta: map[string]any{"plugin.acme.token": "x"}}, ""},
 		{"neither", Reference{}, ""},
 		{"bad link key", Reference{Links: map[string]string{"GitHub.PR": "x"}}, "GitHub.PR"},
 		{"bad meta key", Reference{Meta: map[string]any{"single": 1}}, "single"},
 		{"foreign private key", Reference{Meta: map[string]any{"plugin.someone-else.x": 1}}, "plugin.someone-else.x"},
-		{"empty link value", Reference{Links: map[string]string{"github.pull_request": ""}}, "github.pull_request"},
+		{"empty link value", Reference{Links: map[string]string{"scm.pull_request": ""}}, "scm.pull_request"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -3,7 +3,7 @@
 # context-suite is installed and every declaration reaches the registry.
 preparepluginfixture context-suite SUITE
 installplugin suite $SUITE
-grep '"key": "github.pull_request"' $WORK/dothome/state/registry.json
+grep '"key": "scm.pull_request"' $WORK/dothome/state/registry.json
 grep '"automatic": true' $WORK/dothome/state/registry.json
 grep '"event": "start:finalized"' $WORK/dothome/state/registry.json
 grep '"display_name": "Context Importer"' $WORK/dothome/state/registry.json

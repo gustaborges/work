@@ -11,7 +11,7 @@ import (
 
 const manifestJSON = `{"name":"github","version":"1.2.0","conventions":[{"name":"team","prefixes":["{slug}"]}],"components":[
   {"name":"gh-starter","role":"starter","entrypoint":"starter"},
-  {"name":"gh-linker","role":"linker","key":"github.pull_request","entrypoint":"linker","discover":{"automatic":true,"on":[{"event":"start:finalized"}],"inputs":["work:slug"]},"manual":{"display_name":"GH"}}]}`
+  {"name":"gh-linker","role":"linker","key":"scm.pull_request","entrypoint":"linker","discover":{"automatic":true,"on":[{"event":"start:finalized"}],"inputs":["work:slug"]},"describe":{"pattern":"^https://","inputs":["work:branch"]},"manual":{"display_name":"GH"}}]}`
 
 func spec(t *testing.T, marketplace string) Spec {
 	t.Helper()
@@ -43,6 +43,9 @@ func TestRegisterRecordsDeclarationsUnderTheProvider(t *testing.T) {
 	}
 	if l := reg.Components[1]; len(l.Inputs) != 1 || l.Inputs[0] != "work:slug" || l.Discover == nil {
 		t.Errorf("linker discover inputs not copied: %+v", l)
+	}
+	if d := reg.Components[1].Describe; d == nil || d.Pattern != "^https://" || len(d.Inputs) != 1 || d.Inputs[0] != "work:branch" {
+		t.Errorf("describe not carried apart from discovery inputs: %+v", d)
 	}
 	if len(reg.Conventions) != 1 || reg.Conventions[0].Provider.Marketplace != "team" {
 		t.Errorf("conventions = %+v", reg.Conventions)

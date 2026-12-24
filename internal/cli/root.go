@@ -43,6 +43,7 @@ func newRootCmd() *cobra.Command {
 	start := newStartCmd()
 	resume := newResumeCmd()
 	archive := newArchiveCmd()
+	refresh := newRefreshCmd()
 	status := newStatusCmd()
 	link := newLinkCmd()
 	importCmd := newImportCmd()
@@ -56,6 +57,7 @@ func newRootCmd() *cobra.Command {
 	start.GroupID = groupDaily
 	resume.GroupID = groupDaily
 	archive.GroupID = groupDaily
+	refresh.GroupID = groupDaily
 	status.GroupID = groupInWork
 	link.GroupID = groupInWork
 	importCmd.GroupID = groupInWork
@@ -64,7 +66,7 @@ func newRootCmd() *cobra.Command {
 	plugin.GroupID = groupAdmin
 	convention.GroupID = groupAdmin
 
-	root.AddCommand(start, resume, archive, status, link, importCmd, shellInit, repository, plugin, convention, skills)
+	root.AddCommand(start, resume, archive, refresh, status, link, importCmd, shellInit, repository, plugin, convention, skills)
 
 	installHelp(root)
 

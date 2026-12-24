@@ -339,17 +339,17 @@ func TestRecordProvenanceLastSourceWins(t *testing.T) {
 	if err := db.Upsert(sampleWork("w")); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.RecordProvenance(prov("w", "links", "github.pull_request", "p/starter", "start", "2026-01-01T00:00:00Z")); err != nil {
+	if err := db.RecordProvenance(prov("w", "links", "scm.pull_request", "p/starter", "start", "2026-01-01T00:00:00Z")); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.RecordProvenance(prov("w", "links", "github.pull_request", "p/linker2", "discover", "2026-01-01T00:00:05Z")); err != nil {
+	if err := db.RecordProvenance(prov("w", "links", "scm.pull_request", "p/linker2", "discover", "2026-01-01T00:00:05Z")); err != nil {
 		t.Fatal(err)
 	}
 	got, err := db.Provenance("w")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Provenance{prov("w", "links", "github.pull_request", "p/linker2", "discover", "2026-01-01T00:00:05Z")}
+	want := []Provenance{prov("w", "links", "scm.pull_request", "p/linker2", "discover", "2026-01-01T00:00:05Z")}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Provenance = %+v, want %+v", got, want)
 	}
@@ -446,7 +446,7 @@ func TestLinkPublicationReplacesOnlyCurrentSource(t *testing.T) {
 	db := openTest(t)
 	w := sampleWork("W1")
 	other := sampleWork("W2")
-	original := Provenance{WorkID: w.ID, Section: "links", Key: "github.pull_request", SourceComponent: "starter/source", SourceOperation: "start", RecordedAt: "2026-01-01T00:00:00Z"}
+	original := Provenance{WorkID: w.ID, Section: "links", Key: "scm.pull_request", SourceComponent: "starter/source", SourceOperation: "start", RecordedAt: "2026-01-01T00:00:00Z"}
 	preserved := original
 	preserved.Key = "other.link"
 	if err := db.UpsertWithProvenance(w, []Provenance{original, preserved}); err != nil {
@@ -464,7 +464,7 @@ func TestLinkPublicationReplacesOnlyCurrentSource(t *testing.T) {
 			t.Fatal(err)
 		}
 		entries, err := db.Provenance(w.ID)
-		if err != nil || !reflect.DeepEqual(entries, []Provenance{current, preserved}) {
+		if err != nil || !reflect.DeepEqual(entries, []Provenance{preserved, current}) {
 			t.Fatal(entries, err)
 		}
 	}

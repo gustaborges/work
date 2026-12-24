@@ -148,6 +148,9 @@ func (m wizard) Init() tea.Cmd {
 	if m.cur == nil {
 		return tea.Quit
 	}
+	if live, ok := m.cur.(interface{ listen() tea.Cmd }); ok {
+		return tea.Batch(tea.RequestBackgroundColor, live.listen())
+	}
 	return tea.RequestBackgroundColor
 }
 

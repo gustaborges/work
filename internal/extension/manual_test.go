@@ -11,7 +11,7 @@ import (
 )
 
 func manualLink(owner string) registry.Component {
-	return registry.Component{Provider: installfx.P(owner), Entrypoint: "e", Name: "linker", Role: plugin.RoleLinker, Key: "github.pull_request", Runtime: "missing-runtime", Inputs: []string{"meta:missing.value"}, Manual: &plugin.Manual{DisplayName: "PR relation", Description: "Associate a PR"}}
+	return registry.Component{Provider: installfx.P(owner), Entrypoint: "e", Name: "linker", Role: plugin.RoleLinker, Key: "scm.pull_request", Runtime: "missing-runtime", Inputs: []string{"meta:missing.value"}, Manual: &plugin.Manual{DisplayName: "PR relation", Description: "Associate a PR"}}
 }
 func TestManualPolicyAndResolution(t *testing.T) {
 	a, b := manualLink("a"), manualLink("b")

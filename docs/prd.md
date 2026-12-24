@@ -80,7 +80,7 @@ Work reduces that friction with a single extensible entry point. A plugin can re
 | **Branch convention** | A declarative contribution in `conventions[]`, with names and prefixes; it is not an executable component. |
 | **Event** | A lifecycle point defined and published by Work, which Importers and Linker discoveries may subscribe to. |
 | **`work` state** | Domain state governed and versioned by the core, selectively exposed as `work:<key>`. |
-| **Link** | A first-class external relationship between a Work and a resource, identified by a semantic key such as `github.pull_request`. |
+| **Link** | A first-class external relationship between a Work and a resource, identified by a semantic key such as `scm.pull_request`. |
 | **Metadata** | Extensible information published by components, distinct from Work state and links. |
 | **Input** | Data that a component declares it wants to receive, in the form `work:<key>`, `link:<key>`, or `meta:<key>`, optionally with the `:optional` suffix. |
 | **Semantic Convention** | A public contract that defines the namespace, key, meaning, and representation of an interoperable `link` or `meta`. |
@@ -325,3 +325,18 @@ The v1 sequencing in vertical slices, with a demo and exit criteria per delivery
 - **FR-91**: Delivered guidance and complete scaffolds stay aligned with supported authoring/invocation contracts through checked references, fixtures and maintainer obligations. Covers FR-018–FR-021.
 
 Related decisions: ADR-0032, ADR-0034 and ADR-0035 (superseding ADR-0033). Acceptance: agent-skills feature SC-001–SC-007.
+
+## Link descriptions and refresh
+
+"Feature FR" numbers refer to feature 011.
+
+- **FR-92**: A Linker may describe a link with a short label and a status that has a tone. Work saves them with the check time, shows them as given without interpreting them, discards them when the value changes, and reads Works that have none. `work status` shows them without running plugins. Covers feature FR-001–FR-004, FR-014, FR-025.
+- **FR-93**: `scm.pull_request` and `scm.forked_pull_request` are the public keys for a Work's pull or merge request. Covers feature FR-005.
+- **FR-94**: Work sends each Linker its items together, at most 20 per run, each with only its declared inputs. An omitted item found nothing; a failed item or run keeps the saved data. Covers feature FR-006–FR-008.
+- **FR-95**: Refresh finds missing links and lets the Linker that recognizes a saved one replace it with a more recent one, never a value set with `work link`, and never runs Importers. It happens only on `work refresh`, while a resume or archive list is open, and, for discovery, at `work start`. Covers feature FR-009–FR-011.
+- **FR-96**: `work refresh` checks all active Works, or the named ones, reports every saved link and what changed, and fails after saving the successes if any check failed. Covers feature FR-012–FR-013.
+- **FR-97**: Resume and archive share one row layout with a fixed label and status column that is searchable by the filter. A list appears without waiting for plugins, rechecks stale links that are not final while open, cancels when closed, and is never interrupted by background failures. Which keys are shown and how long a check stays fresh are configurable. Covers feature FR-015–FR-021, FR-024.
+- **FR-98**: `refresh`, `status`, `resume` and `archive` accept a Work ID or a path inside a Work. Covers feature FR-022–FR-023.
+- **FR-99**: The official GitHub Linker links a discovered pull request only when its head is the Work's branch in the repository it is pushed to and it holds a commit made on that branch. Covers feature FR-026–FR-028.
+
+Related decision: ADR-0039.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"time"
 
 	"github.com/gustaborges/work/internal/diag"
 	"github.com/gustaborges/work/internal/lockfile"
@@ -56,4 +57,31 @@ func WithInvocation(ctx context.Context, h workhome.Home, selected registry.Comp
 		return err
 	}
 	return invoke()
+}
+
+// WithInvocations holds the administrative lock once around a set of component
+// runs, so they can proceed in parallel, waiting at most wait for it. Every
+// selected component is revalidated before the callback, which receives the
+// registry they were checked against.
+//
+// Unlike WithInvocation's callback, this one may take Work locks to commit
+// results while the administrative lock is held. That is safe only because
+// nothing takes a Work lock and then the administrative lock: publication
+// revalidates with the lock-free Read.
+func WithInvocations(ctx context.Context, h workhome.Home, selected []registry.Component, wait time.Duration, invoke func(*registry.Registry) error) error {
+	release, err := acquire(ctx, h, wait)
+	if err != nil {
+		return err
+	}
+	defer release()
+	s, err := Read(ctx, h)
+	if err != nil {
+		return err
+	}
+	for _, c := range selected {
+		if err := CheckComponent(s.Registry, c); err != nil {
+			return err
+		}
+	}
+	return invoke(s.Registry)
 }

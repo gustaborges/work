@@ -64,14 +64,14 @@ func TestF6RoadmapJourney(t *testing.T) {
 			OutputDir string         `json:"output_dir"`
 		} `json:"stdin"`
 	}
-	if err := json.Unmarshal(launches, &launch); err != nil || launch.Role != "importer" || launch.Stdin.Inputs["github.pull_request"] != value {
+	if err := json.Unmarshal(launches, &launch); err != nil || launch.Role != "importer" || launch.Stdin.Inputs["scm.pull_request"] != value {
 		t.Fatal(string(launches), err)
 	}
 	if _, err := os.Stat(launch.Stdin.OutputDir); !os.IsNotExist(err) {
 		t.Fatal("stage retained", err)
 	}
 	out, ui = h.run(t, h.root, 0, "status", h.id, "--json")
-	if err := json.Unmarshal([]byte(out), &view); err != nil || view.Links["github.pull_request"] != value || ui != "" {
+	if err := json.Unmarshal([]byte(out), &view); err != nil || view.Links["scm.pull_request"] != value || ui != "" {
 		t.Fatal(out, ui, err)
 	}
 	for _, args := range [][]string{{"status"}, {"link", "manual-suite@manual/linker", "unused"}, {"import", "manual-suite@manual/importer"}} {
