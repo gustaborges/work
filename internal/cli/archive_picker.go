@@ -101,7 +101,7 @@ func chooseArchive(ctx context.Context, pio present.IO, home workhome.Home, cfg 
 		}
 		// Read again: the worktrees may have changed since the picker opened.
 		// No Linker may still be running in them.
-		links.stop()
+		links.halt()
 		choice.dirty = dirtyArchiveRows(choice.rows)
 
 		question := fmt.Sprintf("Archive %d Works?", len(ids))

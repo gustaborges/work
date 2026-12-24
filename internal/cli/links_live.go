@@ -199,14 +199,22 @@ func (l *listLinks) column(id string) *present.Column {
 	return &c
 }
 
-// stop cancels the refresh, waits for it and prints what WORK_DEBUG asked for.
-// Whatever was already saved stays. It is safe to call more than once.
+// halt cancels the refresh and waits for it, printing nothing, so it is safe
+// while the list is on screen. Whatever was already saved stays.
+func (l *listLinks) halt() {
+	if l.cancel != nil {
+		l.cancel()
+		<-l.done
+	}
+}
+
+// stop halts the refresh and prints what WORK_DEBUG asked for, so the list must
+// be closed. Both may be called more than once.
 func (l *listLinks) stop() {
 	if l.cancel == nil {
 		return
 	}
-	l.cancel()
-	<-l.done
+	l.halt()
 	_, _ = l.errOut.Write(l.notes.Bytes())
 	l.notes.Reset()
 }

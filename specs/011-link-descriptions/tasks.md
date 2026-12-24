@@ -90,7 +90,7 @@ Needs only Phase 2 (protocol fixed), so it can run alongside Phases 3 and 4.
 - [X] T039 [P] Write docs/adr/adr-0039-link-descriptions-and-batched-refresh.md; add FR-92 onward (from spec.md) to docs/prd.md; update ADD §§7 and 9 in docs/add/add-0001-work-system-architecture.md
 - [X] T040 [P] Update README.md: `work refresh`, path targets, the list column, `list_links`/`link_freshness`, Linker authoring
 - [X] T041 Update ai-skills/work-cli-plugin-builder/references/*.md and templates/ for the batch protocol, `describe`, `refresh:requested`, `scm.*` keys and `base_commit`; run `go generate ./ai-skills/...`, review the diff, then `make skill-lock` (AGENTS.md rule)
-- [ ] T042 Run specs/011-link-descriptions/quickstart.md under a temporary HOME, then `make test`, `make lint` and the MKT tests; record results, including native Windows/macOS as pending CI, in specs/011-link-descriptions/validation.md
+- [X] T042 Run specs/011-link-descriptions/quickstart.md under a temporary HOME, then `make test`, `make lint` and the MKT tests; record results, including native Windows/macOS as pending CI, in specs/011-link-descriptions/validation.md
 
 ## Dependencies
 
