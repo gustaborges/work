@@ -49,7 +49,7 @@ func TestImporterRunsAfterLinkerPersistsItsRequiredLink(t *testing.T) {
 		t.Fatal("the importer never started")
 	}
 	inputs, _ := importerStdin["inputs"].(map[string]any)
-	if inputs["github.pull_request"] != "https://example.test/pr/212-from-linker" || inputs["start_mode"] != "new" {
+	if inputs["scm.pull_request"] != "https://example.test/pr/212-from-linker" || inputs["start_mode"] != "new" {
 		t.Errorf("importer inputs = %v", inputs)
 	}
 	if out, _ := importerStdin["output_dir"].(string); out == "" || len(importerStdin) != 2 {
@@ -174,7 +174,7 @@ func TestInheritedPipesPersistLinkAndIncorporateImporter(t *testing.T) {
 	if len(rep.Warnings) != 0 {
 		t.Fatalf("warnings = %+v", rep.Warnings)
 	}
-	if h.snapshot().Links["github.pull_request"] != "https://example.test/inherited" || len(h.idx.entries) != 1 {
+	if h.snapshot().Links["scm.pull_request"] != "https://example.test/inherited" || len(h.idx.entries) != 1 {
 		t.Fatal("link or provenance missing")
 	}
 	data, err := os.ReadFile(filepath.Join(h.ctx.WorkDir, "notes", "context.md"))

@@ -12,20 +12,20 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm the baseline in both repositories before changing anything: `GIT_CONFIG_GLOBAL=/dev/null make test` and `make lint` here, `python3 -m unittest discover -s tests` in `MKT/`; record any pre-existing failure in specs/011-link-descriptions/validation.md
+- [X] T001 Confirm the baseline in both repositories before changing anything: `GIT_CONFIG_GLOBAL=/dev/null make test` and `make lint` here, `python3 -m unittest discover -s tests` in `MKT/`; record any pre-existing failure in specs/011-link-descriptions/validation.md
 
 ## Phase 2: Foundational (blocks all stories)
 
-- [ ] T002 Schema 4 in internal/work/state.go: optional `work.base_commit`, optional `link_details` map (`label`, `status{text,tone,final}`, `checked_at`, `pinned`) per data-model.md; read 1–4, write 4; validate limits and tones; add `SetLink(key, value, pinned)` that drops that key's other details; tests in internal/work/state_test.go and update schema-3 expectations elsewhere
-- [ ] T003 Record the full base object ID in `work.base_commit` in internal/create/create.go (all three start modes), with a test per mode in internal/create/create_test.go (depends on T002)
-- [ ] T004 [P] Add the `base_commit` fact to `Facts` in internal/semconv/semconv.go and to `fact()` in internal/extension/eligible.go (absent when empty); tests beside each
-- [ ] T005 [P] Manifest per contracts/linker-protocol.md in internal/plugin/manifest.go: `describe {pattern?, inputs?}` (RE2 compiled at validation, unknown fields rejected), event `refresh:requested` valid only in `discover.on`, Linker needs `discover`, `describe` or `manual`; update internal/plugin/contract.go; tests in internal/plugin/manifest_test.go and tests/contract/manifest_coverage_test.go
-- [ ] T006 Carry `describe` (and its inputs, separate from `discover.inputs`) through internal/registry/registry.go and `ComponentEntry` in internal/plugininstall/register.go, with tests (depends on T005)
-- [ ] T007 [P] Replace `LinkerInput`/`LinkerResponse`/`InvokeLinker` in internal/ipc/ipc.go with the batch types: invalid-response rules for the whole run, per-item validation returned as item errors, `may_replace` items may answer with a different `value`; list the new types in internal/ipc/contract.go; table tests in internal/ipc/ipc_test.go
-- [ ] T008 Send `start:finalized` discovery as a batch of one in internal/extension/linker.go; save `label`, `status`, `checked_at` with the link through `PublishLink`; `PublishLink` in internal/extension/publish.go uses `SetLink`, pinned only for manual `work link`; tests in internal/extension/run_linker_test.go and publish_test.go (depends on T002, T007)
-- [ ] T009 Move every Go Linker fixture to the batch protocol: tests/fixtures/plugins/{context-suite,manual-suite,restricted-suite}/main.go, internal/starter/testdata/publisher/main.go, internal/extension test harness, and any Linker under examples/marketplaces/; run tests/contract/extension_protocol_test.go and fix expectations (depends on T007)
-- [ ] T010 [P] Add `list_links` (public keys; absent → `["scm.pull_request"]`, empty → none) and `link_freshness` (duration ≥ 0, default 10m) to internal/config/config.go with accessors and tests in internal/config/
-- [ ] T011 [P] Add category `refresh-failed` (67) to internal/diag/diag.go and `All`, update internal/diag/diag_test.go
+- [X] T002 Schema 4 in internal/work/state.go: optional `work.base_commit`, optional `link_details` map (`label`, `status{text,tone,final}`, `checked_at`, `pinned`) per data-model.md; read 1–4, write 4; validate limits and tones; add `SetLink(key, value, pinned)` that drops that key's other details; tests in internal/work/state_test.go and update schema-3 expectations elsewhere
+- [X] T003 Record the full base object ID in `work.base_commit` in internal/create/create.go (all three start modes), with a test per mode in internal/create/create_test.go (depends on T002)
+- [X] T004 [P] Add the `base_commit` fact to `Facts` in internal/semconv/semconv.go and to `fact()` in internal/extension/eligible.go (absent when empty); tests beside each
+- [X] T005 [P] Manifest per contracts/linker-protocol.md in internal/plugin/manifest.go: `describe {pattern?, inputs?}` (RE2 compiled at validation, unknown fields rejected), event `refresh:requested` valid only in `discover.on`, Linker needs `discover`, `describe` or `manual`; update internal/plugin/contract.go; tests in internal/plugin/manifest_test.go and tests/contract/manifest_coverage_test.go
+- [X] T006 Carry `describe` (and its inputs, separate from `discover.inputs`) through internal/registry/registry.go and `ComponentEntry` in internal/plugininstall/register.go, with tests (depends on T005)
+- [X] T007 [P] Replace `LinkerInput`/`LinkerResponse`/`InvokeLinker` in internal/ipc/ipc.go with the batch types: invalid-response rules for the whole run, per-item validation returned as item errors, `may_replace` items may answer with a different `value`; list the new types in internal/ipc/contract.go; table tests in internal/ipc/ipc_test.go
+- [X] T008 Send `start:finalized` discovery as a batch of one in internal/extension/linker.go; save `label`, `status`, `checked_at` with the link through `PublishLink`; `PublishLink` in internal/extension/publish.go uses `SetLink`, pinned only for manual `work link`; tests in internal/extension/run_linker_test.go and publish_test.go (depends on T002, T007)
+- [X] T009 Move every Go Linker fixture to the batch protocol: tests/fixtures/plugins/{context-suite,manual-suite,restricted-suite}/main.go, internal/starter/testdata/publisher/main.go, internal/extension test harness, and any Linker under examples/marketplaces/; run tests/contract/extension_protocol_test.go and fix expectations (depends on T007)
+- [X] T010 [P] Add `list_links` (public keys; absent → `["scm.pull_request"]`, empty → none) and `link_freshness` (duration ≥ 0, default 10m) to internal/config/config.go with accessors and tests in internal/config/
+- [X] T011 [P] Add category `refresh-failed` (67) to internal/diag/diag.go and `All`, update internal/diag/diag_test.go
 
 **Checkpoint**: existing journeys pass on the new protocol and state shape.
 

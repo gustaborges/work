@@ -111,8 +111,8 @@ func TestStartByPluginStarterFullJourney(t *testing.T) {
 	if err := json.Unmarshal(data, &st); err != nil {
 		t.Fatalf("parse snapshot: %v", err)
 	}
-	if st.Schema != 3 {
-		t.Errorf("schema = %d, want 3", st.Schema)
+	if st.Schema != 4 {
+		t.Errorf("schema = %d, want 4", st.Schema)
 	}
 	if st.Work.StartMode != "fork" {
 		t.Errorf("start_mode = %q, want %q", st.Work.StartMode, "fork")

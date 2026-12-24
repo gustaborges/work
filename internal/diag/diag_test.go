@@ -71,6 +71,7 @@ func TestCategoryTable(t *testing.T) {
 		{SkillRecoveryRequired, "skill-recovery-required", 64},
 		{SkillCleanupPending, "skill-cleanup-pending", 65},
 		{SkillIOFailed, "skill-io-failed", 66},
+		{RefreshFailed, "refresh-failed", 67},
 	}
 
 	if len(want) != len(All) {

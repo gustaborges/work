@@ -94,7 +94,7 @@ func TestPublicationOwnership(t *testing.T) {
 		{"qualified publication is rejected even for itself", "github", "plugin.github@team.build_id", false},
 		{"qualified publication into another namespace", "github", "plugin.github@other.build_id", false},
 		{"foreign relative key", "github", "plugin.other.build_id", false},
-		{"public key", "github", "github.pull_request", true},
+		{"public key", "github", "scm.pull_request", true},
 	}
 	for _, tc := range tests {
 		if err := ValidatePublished(tc.owner, tc.key); (err == nil) != tc.ok {
@@ -114,7 +114,7 @@ func TestInputOwnership(t *testing.T) {
 		{"explicit qualified self", "github", "plugin.github@personal.build_id", true},
 		{"dotted owner own relative", "acme.tools", "plugin.acme%2Etools.x", true},
 		{"dotted qualified", "github", "plugin.acme%2Etools@team%2Edev.x", true},
-		{"public", "github", "github.pull_request", true},
+		{"public", "github", "scm.pull_request", true},
 	}
 	for _, tc := range tests {
 		if err := ValidateOwnInput(tc.declarer, tc.key); (err == nil) != tc.ok {
@@ -134,7 +134,7 @@ func TestBindPublishedIsPerSourceInstance(t *testing.T) {
 	if again := BindPublished(alpha, regB, "plugin.sample.build_id"); again == a {
 		t.Fatal("a re-registered source of the same names must not reuse the earlier instance's key")
 	}
-	if got := BindPublished(alpha, regA, "github.pull_request"); got != "github.pull_request" {
+	if got := BindPublished(alpha, regA, "scm.pull_request"); got != "scm.pull_request" {
 		t.Errorf("public keys are shared and unchanged, got %q", got)
 	}
 	k, err := ParsePrivate(a)

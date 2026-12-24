@@ -92,6 +92,10 @@ var (
 	SkillRecoveryRequired        = Category{Token: "skill-recovery-required", Code: 64}
 	SkillCleanupPending          = Category{Token: "skill-cleanup-pending", Code: 65}
 	SkillIOFailed                = Category{Token: "skill-io-failed", Code: 66}
+
+	// RefreshFailed reports that some link check of `work refresh` failed; the
+	// successful ones are saved.
+	RefreshFailed = Category{Token: "refresh-failed", Code: 67}
 )
 
 // All lists every category including OK, ordered by exit code. Tests assert the
@@ -108,6 +112,7 @@ var All = []Category{
 	PluginUpdateFailed, PluginUninstallFailed, PluginPolicyDependency, AdministrationConflict, AdministrationRecoveryRequired, AdministrationCleanupFailed, AdministrationBusy,
 	MarketplaceInvalid, MarketplaceNameConflict, MarketplaceSourceUnavailable, MarketplaceEntryUnavailable, MarketplaceUpgradeFailed,
 	SkillTargetConflict, SkillInstallBusy, SkillRecoveryRequired, SkillCleanupPending, SkillIOFailed,
+	RefreshFailed,
 }
 
 // IsManualOperation reports whether c is one of the categories a manual link or

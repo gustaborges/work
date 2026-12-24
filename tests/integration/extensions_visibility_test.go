@@ -46,7 +46,7 @@ func TestInteractiveStartShowsWhatRuns(t *testing.T) {
 		"work: created ",
 		"work: path ",
 		"work: running context-suite@suite/linker (discover)",
-		"work: context-suite@suite/linker: linked github.pull_request",
+		"work: context-suite@suite/linker: linked scm.pull_request",
 		"work: running context-suite@suite/linker2 (discover)",
 		"work: running context-suite@suite/importer (import)",
 		"work: context-suite@suite/importer: imported 2 item(s)",

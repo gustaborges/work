@@ -92,7 +92,7 @@ func TestOtherComponentsStillRunAfterAFailure(t *testing.T) {
 	if len(rep.Warnings) != 1 || rep.Warnings[0].Component != "context-suite@suite/linker" {
 		t.Fatalf("warnings = %+v", rep.Warnings)
 	}
-	if got := h.snapshot().Links["github.pull_request"]; got != "https://example.test/pr/212-from-linker2" {
+	if got := h.snapshot().Links["scm.pull_request"]; got != "https://example.test/pr/212-from-linker2" {
 		t.Errorf("link = %q, want the healthy Linker's", got)
 	}
 	if _, err := os.Stat(filepath.Join(h.ctx.WorkDir, "notes", "context.md")); err != nil {
@@ -211,7 +211,7 @@ func TestInterruptDuringAnImporterDiscardsItsOutputAndRemovesTheStage(t *testing
 	}) {
 		t.Error("importer2 started after the interrupt")
 	}
-	if got := h.snapshot().Links["github.pull_request"]; got == "" {
+	if got := h.snapshot().Links["scm.pull_request"]; got == "" {
 		t.Error("the link persisted before the interrupt was lost")
 	}
 }

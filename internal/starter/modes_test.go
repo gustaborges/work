@@ -11,7 +11,7 @@ import (
 )
 
 func TestDecodeModesAcceptsValidShapes(t *testing.T) {
-	for _, raw := range []string{``, `null`, `{}`, `{"new":{}}`, `{"fork":{"links":null,"meta":null}}`, `{"contribution":{"meta":{"github.pull_request.number":null}}}`} {
+	for _, raw := range []string{``, `null`, `{}`, `{"new":{}}`, `{"fork":{"links":null,"meta":null}}`, `{"contribution":{"meta":{"scm.pull_request.number":null}}}`} {
 		if _, err := decodeModes(json.RawMessage(raw)); err != nil {
 			t.Errorf("%s: %v", raw, err)
 		}
@@ -19,7 +19,7 @@ func TestDecodeModesAcceptsValidShapes(t *testing.T) {
 }
 
 func TestDecodeModesRejectsWrongShapes(t *testing.T) {
-	for _, raw := range []string{`[]`, `true`, `1`, `"secret"`, `{"unknown":{}}`, `{"fork":null}`, `{"fork":[]}`, `{"fork":{"links":[]}}`, `{"fork":{"meta":4}}`, `{"fork":{"links":{"github.pull_request":null}}}`, `{"fork":{"links":{"github.pull_request":42}}}`} {
+	for _, raw := range []string{`[]`, `true`, `1`, `"secret"`, `{"unknown":{}}`, `{"fork":null}`, `{"fork":[]}`, `{"fork":{"links":[]}}`, `{"fork":{"meta":4}}`, `{"fork":{"links":{"scm.pull_request":null}}}`, `{"fork":{"links":{"scm.pull_request":42}}}`} {
 		for range 3 {
 			_, err := decodeModes(json.RawMessage(raw))
 			if diag.Token(err) != diag.StarterResponseInvalid.Token || strings.Contains(err.Error(), "secret") {
@@ -57,8 +57,8 @@ func TestValidateResponseModeEntries(t *testing.T) {
 	for _, modes := range []map[string]ModeContext{
 		nil,
 		{"new": {}},
-		{"fork": {Links: map[string]string{"github.pull_request": "https://example.test/pr"}}},
-		{"contribution": {Meta: map[string]any{"github.pull_request.number": nil}}},
+		{"fork": {Links: map[string]string{"scm.pull_request": "https://example.test/pr"}}},
+		{"contribution": {Meta: map[string]any{"scm.pull_request.number": nil}}},
 	} {
 		if err := ValidateResponse(Reference{Modes: modes}, "sample"); err != nil {
 			t.Errorf("%v: %v", modes, err)
@@ -70,7 +70,7 @@ func TestValidateResponseModeEntries(t *testing.T) {
 	}{
 		{"bad link key", map[string]ModeContext{"fork": {Links: map[string]string{"Bad.Key": "secret"}}}},
 		{"foreign private meta", map[string]ModeContext{"fork": {Meta: map[string]any{"plugin.foreign.x": "secret"}}}},
-		{"empty link value", map[string]ModeContext{"fork": {Links: map[string]string{"github.pull_request": ""}}}},
+		{"empty link value", map[string]ModeContext{"fork": {Links: map[string]string{"scm.pull_request": ""}}}},
 		{"unselected mode", map[string]ModeContext{"new": {}, "contribution": {Links: map[string]string{"Bad.Key": "secret"}}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -99,19 +99,19 @@ func TestMergeModesCopiesAndReplacesShallowly(t *testing.T) {
 	for _, mode := range []string{"new", "contribution", "fork"} {
 		ref := Reference{
 			Path: "repo", BaseBranch: "main",
-			Links: map[string]string{"github.pull_request": "base", "github.issue": "shared"},
-			Meta:  map[string]any{"github.pull_request.number": map[string]any{"old": true}},
+			Links: map[string]string{"scm.pull_request": "base", "github.issue": "shared"},
+			Meta:  map[string]any{"scm.pull_request.number": map[string]any{"old": true}},
 			Modes: map[string]ModeContext{mode: {
-				Links: map[string]string{"github.pull_request": "selected"},
-				Meta:  map[string]any{"github.pull_request.number": nil},
+				Links: map[string]string{"scm.pull_request": "selected"},
+				Meta:  map[string]any{"scm.pull_request.number": nil},
 			}},
 		}
 		got := MergeMode(ref, mode)
-		if got.Path != "repo" || got.BaseBranch != "main" || got.Links["github.pull_request"] != "selected" || got.Links["github.issue"] != "shared" || got.Meta["github.pull_request.number"] != nil {
+		if got.Path != "repo" || got.BaseBranch != "main" || got.Links["scm.pull_request"] != "selected" || got.Links["github.issue"] != "shared" || got.Meta["scm.pull_request.number"] != nil {
 			t.Fatal(got)
 		}
 		got.Links["github.issue"] = "mutated"
-		if ref.Links["github.issue"] != "shared" || ref.Meta["github.pull_request.number"] == nil {
+		if ref.Links["github.issue"] != "shared" || ref.Meta["scm.pull_request.number"] == nil {
 			t.Fatal("mutated response")
 		}
 		if other := MergeMode(ref, "missing"); !reflect.DeepEqual(other.Links, ref.Links) {
@@ -119,17 +119,17 @@ func TestMergeModesCopiesAndReplacesShallowly(t *testing.T) {
 		}
 	}
 	ref := Reference{
-		Meta:  map[string]any{"github.pull_request.number": map[string]any{"old": true}},
-		Modes: map[string]ModeContext{"new": {Meta: map[string]any{"github.pull_request.number": map[string]any{"new": true}}}},
+		Meta:  map[string]any{"scm.pull_request.number": map[string]any{"old": true}},
+		Modes: map[string]ModeContext{"new": {Meta: map[string]any{"scm.pull_request.number": map[string]any{"new": true}}}},
 	}
-	if got := MergeMode(ref, "new"); !reflect.DeepEqual(got.Meta["github.pull_request.number"], map[string]any{"new": true}) {
+	if got := MergeMode(ref, "new"); !reflect.DeepEqual(got.Meta["scm.pull_request.number"], map[string]any{"new": true}) {
 		t.Fatal(got)
 	}
 }
 
 func TestImplicitNewMode(t *testing.T) {
-	ref := Reference{Modes: map[string]ModeContext{"new": {Links: map[string]string{"github.pull_request": "selected"}}}}
-	if got := MergeMode(ref, ""); got.Links["github.pull_request"] != "selected" {
+	ref := Reference{Modes: map[string]ModeContext{"new": {Links: map[string]string{"scm.pull_request": "selected"}}}}
+	if got := MergeMode(ref, ""); got.Links["scm.pull_request"] != "selected" {
 		t.Fatal(got)
 	}
 }

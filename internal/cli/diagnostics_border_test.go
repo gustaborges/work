@@ -201,12 +201,12 @@ func TestProgressObserverLinesAreFrozen(t *testing.T) {
 	var b bytes.Buffer
 	o := newProgressObserver(&b, strings.NewReader(""), false)
 	o.OnEvent(extension.Event{Kind: extension.Running, Component: "acme/pr-linker", Operation: extension.OpDiscover})
-	o.OnEvent(extension.Event{Kind: extension.Linked, Component: "acme/pr-linker", Operation: extension.OpDiscover, Key: "github.pull_request"})
+	o.OnEvent(extension.Event{Kind: extension.Linked, Component: "acme/pr-linker", Operation: extension.OpDiscover, Key: "scm.pull_request"})
 	o.OnEvent(extension.Event{Kind: extension.Running, Component: "acme/importer", Operation: extension.OpImport})
 	o.OnEvent(extension.Event{Kind: extension.Imported, Component: "acme/importer", Operation: extension.OpImport, Count: 2})
 
 	want := "work: running acme/pr-linker (discover)\n" +
-		"work: acme/pr-linker: linked github.pull_request\n" +
+		"work: acme/pr-linker: linked scm.pull_request\n" +
 		"work: running acme/importer (import)\n" +
 		"work: acme/importer: imported 2 item(s)\n"
 	if b.String() != want {

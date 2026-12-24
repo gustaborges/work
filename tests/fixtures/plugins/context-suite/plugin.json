@@ -6,7 +6,7 @@
     {
       "name": "linker",
       "role": "linker",
-      "key": "github.pull_request",
+      "key": "scm.pull_request",
       "entrypoint": "linker",
       "discover": {
         "automatic": true,
@@ -17,7 +17,7 @@
     {
       "name": "linker2",
       "role": "linker",
-      "key": "github.pull_request",
+      "key": "scm.pull_request",
       "entrypoint": "linker2",
       "discover": {
         "automatic": true,
@@ -31,7 +31,7 @@
       "entrypoint": "importer",
       "on": [ { "event": "start:finalized", "starters": ["starter"] } ],
       "manual": { "display_name": "Context Importer" },
-      "inputs": ["link:github.pull_request", "work:start_mode:optional"]
+      "inputs": ["link:scm.pull_request", "work:start_mode:optional"]
     },
     {
       "name": "importer2",
@@ -39,7 +39,7 @@
       "entrypoint": "importer2",
       "on": [ { "event": "start:finalized", "starters": ["starter"] } ],
       "manual": { "display_name": "Second Context Importer" },
-      "inputs": ["link:github.pull_request", "work:start_mode:optional"]
+      "inputs": ["link:scm.pull_request", "work:start_mode:optional"]
     }
   ],
   "conventions": []

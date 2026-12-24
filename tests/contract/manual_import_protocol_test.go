@@ -37,7 +37,7 @@ func TestManualImportProtocolAndResults(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "in-progress", "demo")
 			os.MkdirAll(dir, 0755)
-			st := &work.State{Work: work.WorkSection{ID: "opaque-id", Status: "in-progress", StartMode: "contribution", Starter: "test", Branch: "branch", BaseBranch: "main", CreatedAt: "2026-01-01T00:00:00Z", LastAccessedAt: "2026-01-01T00:00:00Z"}, Links: map[string]string{"github.pull_request": "private reference"}, Meta: map[string]any{nullableKey: nil, "unused": "hidden"}}
+			st := &work.State{Work: work.WorkSection{ID: "opaque-id", Status: "in-progress", StartMode: "contribution", Starter: "test", Branch: "branch", BaseBranch: "main", CreatedAt: "2026-01-01T00:00:00Z", LastAccessedAt: "2026-01-01T00:00:00Z"}, Links: map[string]string{"scm.pull_request": "private reference"}, Meta: map[string]any{nullableKey: nil, "unused": "hidden"}}
 			path := filepath.Join(dir, "work-state.json")
 			if mode == "omitted" {
 				delete(st.Meta, nullableKey)
@@ -131,7 +131,7 @@ func TestManualImportProtocolAndResults(t *testing.T) {
 			if mode == "omitted" {
 				inputCount = 2
 			}
-			if launch.Role != "importer" || len(inputs) != inputCount || inputs["github.pull_request"] != "private reference" || inputs["start_mode"] != "contribution" {
+			if launch.Role != "importer" || len(inputs) != inputCount || inputs["scm.pull_request"] != "private reference" || inputs["start_mode"] != "contribution" {
 				t.Fatal(string(data))
 			}
 			if v, ok := inputs["plugin.manual-suite.nullable"]; (mode != "omitted" && !ok) || (mode == "omitted" && ok) || v != nil {

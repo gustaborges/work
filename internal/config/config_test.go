@@ -3,7 +3,9 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/gustaborges/work/internal/diag"
 )
@@ -117,5 +119,40 @@ func TestStrictCurrentSchema(t *testing.T) {
 	}
 	if _, err := Load(path); diag.ExitCode(err) != diag.BootstrapFailed.Code {
 		t.Errorf("Load(unknown field) exit = %d", diag.ExitCode(err))
+	}
+}
+
+func TestListSettings(t *testing.T) {
+	c, err := Decode([]byte(`{"schema":1,"workspace":""}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.ListedLinks(); !slices.Equal(got, []string{"scm.pull_request"}) || c.Freshness() != 10*time.Minute {
+		t.Errorf("defaults = %v %v", got, c.Freshness())
+	}
+	// An explicit empty list turns the column off and survives a rewrite.
+	c, err = Decode([]byte(`{"schema":1,"list_links":[],"link_freshness":"0s"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "work.json")
+	if err := Save(path, c); err != nil {
+		t.Fatal(err)
+	}
+	if c, err = Load(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.ListedLinks(); len(got) != 0 || c.Freshness() != 0 {
+		t.Errorf("explicit values = %v %v", got, c.Freshness())
+	}
+	for _, bad := range []string{
+		`{"schema":1,"list_links":["nodot"]}`,
+		`{"schema":1,"list_links":["plugin.p.key"]}`,
+		`{"schema":1,"link_freshness":"-1m"}`,
+		`{"schema":1,"link_freshness":"soon"}`,
+	} {
+		if _, err := Decode([]byte(bad)); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
 	}
 }

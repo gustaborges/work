@@ -91,7 +91,7 @@ func TestManualLinkJourney(t *testing.T) {
 					t.Fatal(c.screen())
 				}
 				st, err := work.Read(path)
-				if err != nil || !strings.HasPrefix(st.Links["github.pull_request"], "private-") {
+				if err != nil || !strings.HasPrefix(st.Links["scm.pull_request"], "private-") {
 					t.Fatal(st, err)
 				}
 			}
@@ -180,7 +180,7 @@ func TestManualUnavailableImportersExplainThemselves(t *testing.T) {
 	c.send(" ") // Space on an unavailable row opens its details
 	c.expect("Requirements")
 	settle()
-	if s := c.screen(); !strings.Contains(s, "Plugin enabled   disabled") || !strings.Contains(s, "github.pull_request   missing") || strings.Contains(s, "Select importer") {
+	if s := c.screen(); !strings.Contains(s, "Plugin enabled   disabled") || !strings.Contains(s, "scm.pull_request   missing") || strings.Contains(s, "Select importer") {
 		t.Fatal(s)
 	}
 	c.send("\x1b")

@@ -22,13 +22,13 @@ func linkContext(t *testing.T) (workhome.Home, string, *work.State) {
 	t.Helper()
 	home := workhome.At(filepath.Join(t.TempDir(), "home"))
 	t.Setenv("WORK_HOME", home.Root())
-	reg := installfx.Reg(nil, registry.Component{Provider: installfx.P("manual"), Name: "linker", Role: plugin.RoleLinker, Key: "github.pull_request", Runtime: "missing-runtime", Entrypoint: "does-not-exist", Manual: &plugin.Manual{DisplayName: "PR"}, Inputs: []string{"meta:missing.discovery"}})
+	reg := installfx.Reg(nil, registry.Component{Provider: installfx.P("manual"), Name: "linker", Role: plugin.RoleLinker, Key: "scm.pull_request", Runtime: "missing-runtime", Entrypoint: "does-not-exist", Manual: &plugin.Manual{DisplayName: "PR"}, Inputs: []string{"meta:missing.discovery"}})
 	if err := registry.Save(home.RegistryFile(), reg); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(t.TempDir(), "in-progress", "repo_branch")
 	os.MkdirAll(dir, 0755)
-	s := &work.State{Work: work.WorkSection{ID: "opaque-id", Status: "in-progress", StartMode: "contribution", Starter: "test", Branch: "branch", BaseBranch: "main", CreatedAt: "2026-01-01T00:00:00Z", LastAccessedAt: "2026-01-02T00:00:00Z"}, Links: map[string]string{"other.link": "untouched", "github.pull_request": "starter"}, Meta: map[string]any{"test.number": float64(7)}}
+	s := &work.State{Work: work.WorkSection{ID: "opaque-id", Status: "in-progress", StartMode: "contribution", Starter: "test", Branch: "branch", BaseBranch: "main", CreatedAt: "2026-01-01T00:00:00Z", LastAccessedAt: "2026-01-02T00:00:00Z"}, Links: map[string]string{"other.link": "untouched", "scm.pull_request": "starter"}, Meta: map[string]any{"test.number": float64(7)}}
 	path := filepath.Join(dir, "work-state.json")
 	if err := work.Write(path, s); err != nil {
 		t.Fatal(err)
@@ -47,14 +47,14 @@ func TestLinkDirectExactReceiptAndProvenance(t *testing.T) {
 	if err := cmd.ExecuteContext(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if out.String() != "work: linked opaque-id github.pull_request manual@m/linker\n" || ui.Len() != 0 {
+	if out.String() != "work: linked opaque-id scm.pull_request manual@m/linker\n" || ui.Len() != 0 {
 		t.Fatal(out.String(), ui.String())
 	}
 	after, err := work.Read(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after.Links["github.pull_request"] != value || after.Links["other.link"] != "untouched" || !reflect.DeepEqual(before.Work, after.Work) || !reflect.DeepEqual(before.Meta, after.Meta) {
+	if after.Links["scm.pull_request"] != value || after.Links["other.link"] != "untouched" || !reflect.DeepEqual(before.Work, after.Work) || !reflect.DeepEqual(before.Meta, after.Meta) {
 		t.Fatal(after)
 	}
 	db, err := projection.Open(home.DBFile())
@@ -127,7 +127,7 @@ func TestLinkSelectedRowPreservesOtherRowsAndProvenance(t *testing.T) {
 		t.Fatal(ps, err)
 	}
 	s, _ := work.Read(path)
-	if s.Links["github.pull_request"] != "replacement" {
+	if s.Links["scm.pull_request"] != "replacement" {
 		t.Fatal(s)
 	}
 }
@@ -150,7 +150,7 @@ func TestLinkIndexFailureIsCommittedSuccess(t *testing.T) {
 		t.Fatal(out.String(), ui.String())
 	}
 	s, _ := work.Read(path)
-	if s.Links["github.pull_request"] != "secret-value" {
+	if s.Links["scm.pull_request"] != "secret-value" {
 		t.Fatal(s)
 	}
 }

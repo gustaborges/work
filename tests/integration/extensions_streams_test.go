@@ -50,7 +50,7 @@ func TestExtensionOutputIsOnlyOnTheUIChannel(t *testing.T) {
 	ui := s.ui()
 	for _, want := range []string{
 		"work: running context-suite@suite/linker (discover)",
-		"work: context-suite@suite/linker: linked github.pull_request",
+		"work: context-suite@suite/linker: linked scm.pull_request",
 		"⚠ context-suite@suite/importer: it exited unsuccessfully",
 	} {
 		if !strings.Contains(ui, want) {

@@ -25,26 +25,37 @@ func repoFile(t *testing.T, rel ...string) string {
 	return filepath.Join(append([]string{filepath.Dir(thisFile), "..", ".."}, rel...)...)
 }
 
-// definedPublicKeys reads the keys of the §5 table of the published Semantic
-// Conventions: rows shaped "| `key` | section | … |".
+// definedPublicKeys reads the published Semantic Conventions: the §5 table of
+// version 1, plus what version 1.1 adds, minus what it removes.
 func definedPublicKeys(t *testing.T) map[string]bool {
 	t.Helper()
-	data, err := os.ReadFile(repoFile(t, "specs", "006-automatic-start-context", "contracts", "semantic-conventions.md"))
-	if err != nil {
-		t.Fatal(err)
+	read := func(spec, from, to string) string {
+		data, err := os.ReadFile(repoFile(t, "specs", spec, "contracts", "semantic-conventions.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, section, ok := strings.Cut(string(data), from)
+		if !ok {
+			t.Fatalf("%s semantic-conventions.md has no %q", spec, from)
+		}
+		section, _, _ = strings.Cut(section, to)
+		return section
 	}
-	_, section, ok := strings.Cut(string(data), "## 5.")
-	if !ok {
-		t.Fatal("semantic-conventions.md has no §5")
-	}
-	section, _, _ = strings.Cut(section, "## 6.")
 	row := regexp.MustCompile("(?m)^\\| `([^`]+)` \\|")
 	keys := map[string]bool{}
-	for _, m := range row.FindAllStringSubmatch(section, -1) {
-		keys[m[1]] = true
+	for _, section := range []string{
+		read("006-automatic-start-context", "## 5.", "## 6."),
+		read("011-link-descriptions", "## Added public keys", "## Removed"),
+	} {
+		for _, m := range row.FindAllStringSubmatch(section, -1) {
+			keys[m[1]] = true
+		}
+	}
+	for _, m := range regexp.MustCompile("`(github\\.[a-z_.]+)`").FindAllStringSubmatch(read("011-link-descriptions", "## Removed", "replaced by"), -1) {
+		delete(keys, m[1])
 	}
 	if len(keys) == 0 {
-		t.Fatal("no keys parsed from §5")
+		t.Fatal("no keys parsed from the conventions")
 	}
 	return keys
 }
@@ -95,8 +106,8 @@ func TestEveryPublicKeyInShippedFixturesIsDefined(t *testing.T) {
 		}
 	}
 	// The context-suite Starter publishes these; they are literals in its source.
-	note("github.pull_request", "context-suite starter")
-	note("github.pull_request.number", "context-suite starter")
+	note("scm.pull_request", "context-suite starter")
+	note("scm.pull_request.number", "context-suite starter")
 
 	for key, where := range used {
 		if !defined[key] {
@@ -120,6 +131,8 @@ func TestEveryManifestRuleHasAViolatingFixture(t *testing.T) {
 		{"M5 linker key ownership", "invalid-key-owner"},
 		{"M6 manual display_name", "invalid-manual"},
 		{"unknown fields inside on/manual/discover", "invalid-unknown-field"},
+		{"M8 describe pattern compiles", "invalid-describe"},
+		{"M9 refresh:requested is a discovery event only", "invalid-refresh-event"},
 	}
 	for _, r := range rules {
 		t.Run(r.rule, func(t *testing.T) {
@@ -166,7 +179,7 @@ func TestEveryManifestRuleHasAViolatingFixture(t *testing.T) {
 
 	t.Run("M7 automatic without on is accepted", func(t *testing.T) {
 		const manifest = `{"name":"m7","version":"1","components":[
-			{"name":"l","role":"linker","key":"github.pull_request","entrypoint":"l","discover":{"automatic":true}}],
+			{"name":"l","role":"linker","key":"scm.pull_request","entrypoint":"l","discover":{"automatic":true}}],
 			"conventions":[]}`
 		if _, err := plugin.Parse([]byte(manifest)); err != nil {
 			t.Errorf("Parse: %v", err)

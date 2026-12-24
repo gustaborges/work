@@ -68,7 +68,7 @@ func TestParseValid(t *testing.T) {
 		"own and explicitly qualified private inputs": `{"name":"p","version":"1","conventions":[],"components":[
 			{"name":"i","role":"importer","entrypoint":"i","on":[{"event":"start:finalized"}],"inputs":["meta:plugin.p.build_id","link:plugin.other@personal.pr:optional"]}]}`,
 		"dotted plugin publishing a public key": `{"name":"foo.bar","version":"1","conventions":[],"components":[
-			{"name":"l","role":"linker","key":"github.pull_request","entrypoint":"l","manual":{"display_name":"L"}}]}`,
+			{"name":"l","role":"linker","key":"scm.pull_request","entrypoint":"l","manual":{"display_name":"L"}}]}`,
 		"empty components and conventions": `{"name":"p","version":"1","components":[],"conventions":[]}`,
 	}
 	for name, in := range cases {
@@ -143,7 +143,31 @@ func TestParseInvalid(t *testing.T) {
 			lnk(`"key":"a.pr","discover":["x"]`), "cannot unmarshal",
 		},
 		"undefined event": {
-			imp(`"on":[{"event":"work:archived"}]`), "not a core event",
+			imp(`"on":[{"event":"work:archived"}]`), "not an accepted event",
+		},
+		"refresh event on an importer": {
+			imp(`"on":[{"event":"refresh:requested"}]`), "not an accepted event",
+		},
+		"linker with no ability": {
+			lnk(`"key":"a.pr"`), "at least one of",
+		},
+		"describe not an object": {
+			lnk(`"key":"a.pr","describe":null`), "describe must be an object",
+		},
+		"describe unknown field": {
+			lnk(`"key":"a.pr","describe":{"automatic":true}`), "unknown field",
+		},
+		"describe bad pattern": {
+			lnk(`"key":"a.pr","describe":{"pattern":"("}`), "describe.pattern",
+		},
+		"describe bad input": {
+			lnk(`"key":"a.pr","describe":{"inputs":["work:nope"]}`), "not an exposed work fact",
+		},
+		"describe on a starter": {
+			`{"name":"p","version":"1","conventions":[],"components":[{"name":"s","role":"starter","entrypoint":"s","describe":{}}]}`, `forbids field "describe"`,
+		},
+		"discover and describe read one key from two places": {
+			lnk(`"key":"a.pr","discover":{"inputs":["meta:x.y"]},"describe":{"inputs":["link:x.y"]}`), "from both meta and link",
 		},
 		"empty on": {
 			imp(`"on":[]`), "non-empty array",
@@ -255,8 +279,8 @@ func TestParseADDExample(t *testing.T) {
 		{"name":"github-pull-request-importer","role":"importer","entrypoint":"importer.py","runtime":"python3",
 		 "on":[{"event":"start:finalized","starters":["github-pull-request-starter"]}],
 		 "manual":{"display_name":"Pull Request Context","description":"Imports the artifacts associated with the pull request"},
-		 "inputs":["link:github.pull_request","work:start_mode:optional"]},
-		{"name":"github-pull-request-linker","role":"linker","key":"github.pull_request","entrypoint":"linker.py","runtime":"python3",
+		 "inputs":["link:scm.pull_request","work:start_mode:optional"]},
+		{"name":"github-pull-request-linker","role":"linker","key":"scm.pull_request","entrypoint":"linker.py","runtime":"python3",
 		 "discover":{"automatic":true,"on":[{"event":"start:finalized","starters":["github-pull-request-starter"]}],"inputs":["work:worktree_path"]},
 		 "manual":{"display_name":"GitHub Pull Request","description":"Links the Work to a GitHub pull request"}}]}`
 	m, err := Parse([]byte(in))
@@ -275,13 +299,27 @@ func TestParseADDExample(t *testing.T) {
 	}
 }
 
+func TestParseDescribeAndRefreshSubscription(t *testing.T) {
+	m, err := Parse([]byte(lnk(`"key":"scm.pull_request","discover":{"automatic":true,"on":[{"event":"refresh:requested"}],"inputs":["work:base_commit:optional"]},"describe":{"pattern":"^https://","inputs":["work:worktree_path:optional"]}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := m.Components[0]
+	if l.Describe == nil || l.Describe.Pattern != "^https://" || len(l.Describe.Inputs) != 1 || l.Discover.On[0].Event != EventRefreshRequested {
+		t.Errorf("linker = %+v", l)
+	}
+	if _, err := Parse([]byte(lnk(`"key":"a.pr","describe":{}`))); err != nil {
+		t.Errorf("a describe-only Linker: %v", err)
+	}
+}
+
 func TestParseInput(t *testing.T) {
 	got, err := ParseInput("work:start_mode:optional")
 	if err != nil || got != (Input{Source: SourceWork, Key: "start_mode", Optional: true}) {
 		t.Errorf("ParseInput = %+v, %v", got, err)
 	}
-	got, err = ParseInput("link:github.pull_request")
-	if err != nil || got != (Input{Source: SourceLink, Key: "github.pull_request"}) {
+	got, err = ParseInput("link:scm.pull_request")
+	if err != nil || got != (Input{Source: SourceLink, Key: "scm.pull_request"}) {
 		t.Errorf("ParseInput = %+v, %v", got, err)
 	}
 	for _, bad := range []string{"", "slug", "work:", "x:y", "work:slug:required", "meta:Bad"} {

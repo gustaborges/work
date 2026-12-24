@@ -105,7 +105,7 @@ func TestManualContextStreams(t *testing.T) {
 				h.env = append(h.env, "TERM=dumb")
 			}
 			out, ui := h.run(t, h.dir, 0, "link", "manual-suite@manual/linker", value)
-			if out != "work: linked "+h.id+" github.pull_request manual-suite@manual/linker\n" || ui != "" {
+			if out != "work: linked "+h.id+" scm.pull_request manual-suite@manual/linker\n" || ui != "" {
 				t.Fatal(out, ui)
 			}
 			out, ui = h.run(t, h.dir, 0, "status")
@@ -116,7 +116,7 @@ func TestManualContextStreams(t *testing.T) {
 			var view struct {
 				Links map[string]string `json:"links"`
 			}
-			if err := json.Unmarshal([]byte(out), &view); err != nil || view.Links["github.pull_request"] != value || ui != "" {
+			if err := json.Unmarshal([]byte(out), &view); err != nil || view.Links["scm.pull_request"] != value || ui != "" {
 				t.Fatal(out, ui, err)
 			}
 			h.env = append(h.env, "WORK_FIXTURE_MODE=importer-empty")

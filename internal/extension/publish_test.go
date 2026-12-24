@@ -24,7 +24,7 @@ func publication(t *testing.T) PublishParams {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	st := &work.State{Work: work.WorkSection{ID: "opaque-id", Status: "in-progress", StartMode: "contribution", Starter: "test", Branch: "branch", BaseBranch: "main", CreatedAt: "2026-01-01T00:00:00Z", LastAccessedAt: "2026-01-02T00:00:00Z"}, Meta: map[string]any{"a.b": float64(1)}, Links: map[string]string{"other.link": "old", "github.pull_request": "starter"}}
+	st := &work.State{Work: work.WorkSection{ID: "opaque-id", Status: "in-progress", StartMode: "contribution", Starter: "test", Branch: "branch", BaseBranch: "main", CreatedAt: "2026-01-01T00:00:00Z", LastAccessedAt: "2026-01-02T00:00:00Z"}, Meta: map[string]any{"a.b": float64(1)}, Links: map[string]string{"other.link": "old", "scm.pull_request": "starter"}}
 	if err := work.Write(filepath.Join(dir, "work-state.json"), st); err != nil {
 		t.Fatal(err)
 	}

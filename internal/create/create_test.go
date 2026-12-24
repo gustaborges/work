@@ -387,6 +387,38 @@ func TestRunForkAndNewModesUnchangedFromF1(t *testing.T) {
 	}
 }
 
+func TestRunRecordsBaseCommit(t *testing.T) {
+	cases := map[string]func(*testing.T) Params{
+		work.StartModeNew: params,
+		work.StartModeFork: func(t *testing.T) Params {
+			p := params(t)
+			p.StartMode = work.StartModeFork
+			return p
+		},
+		work.StartModeContribution: contributionParams,
+	}
+	for mode, build := range cases {
+		t.Run(mode, func(t *testing.T) {
+			p := build(t)
+			want, err := gitx.Open(p.SourceRepo).Run("rev-parse", p.BaseRefname)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := Run(context.Background(), p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			snap, err := work.Read(res.SnapshotPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := snap.Work.BaseCommit; got != strings.TrimSpace(want) || len(got) < 40 {
+				t.Errorf("base_commit = %q, want the full base tip %q", got, want)
+			}
+		})
+	}
+}
+
 func TestBuildKeepsSnapshotAndRowInSync(t *testing.T) {
 	p := params(t)
 	p.ID = "01AAAAAAAAAAAAAAAAAAAAAAAA"
@@ -416,8 +448,8 @@ func TestRunPublishesStarterContextIntoFirstSnapshot(t *testing.T) {
 			p := params(t)
 			p.StartMode = mode
 			p.ID = "01J9TESTPROVENANCE000000000"
-			p.Meta = map[string]any{"github.pull_request.number": float64(212)}
-			p.Links = map[string]string{"github.pull_request": "https://example.test/pr/212"}
+			p.Meta = map[string]any{"scm.pull_request.number": float64(212)}
+			p.Links = map[string]string{"scm.pull_request": "https://example.test/pr/212"}
 			p.StarterComponent = "acme/starter"
 
 			res, err := Run(context.Background(), p)
@@ -428,10 +460,10 @@ func TestRunPublishesStarterContextIntoFirstSnapshot(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if snap.Links["github.pull_request"] != "https://example.test/pr/212" {
+			if snap.Links["scm.pull_request"] != "https://example.test/pr/212" {
 				t.Errorf("links = %v", snap.Links)
 			}
-			if snap.Meta["github.pull_request.number"] != float64(212) {
+			if snap.Meta["scm.pull_request.number"] != float64(212) {
 				t.Errorf("meta = %v", snap.Meta)
 			}
 
@@ -485,7 +517,7 @@ func TestRunWithoutStarterContextWritesNoProvenance(t *testing.T) {
 
 func TestRunUnwindsWhenProvenanceInsertFails(t *testing.T) {
 	p := params(t)
-	p.Links = map[string]string{"github.pull_request": "https://x"}
+	p.Links = map[string]string{"scm.pull_request": "https://x"}
 	p.StarterComponent = "acme/starter"
 
 	// Migrate is idempotent, so a trigger planted on the migrated database

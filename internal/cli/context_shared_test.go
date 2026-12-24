@@ -43,7 +43,7 @@ func TestContextGlobalsNeverRepair(t *testing.T) {
 
 func TestSharedProviderReloadAndStreams(t *testing.T) {
 	home := workhome.At(t.TempDir())
-	selected := registry.Component{Provider: installfx.P("manual"), Name: "linker", Role: "linker", Entrypoint: "linker", Key: "github.pull_request", Manual: &plugin.Manual{DisplayName: "PR"}}
+	selected := registry.Component{Provider: installfx.P("manual"), Name: "linker", Role: "linker", Entrypoint: "linker", Key: "scm.pull_request", Manual: &plugin.Manual{DisplayName: "PR"}}
 	r := installfx.Reg(nil, selected)
 	if err := registry.Save(home.RegistryFile(), r); err != nil {
 		t.Fatal(err)

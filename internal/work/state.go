@@ -15,7 +15,11 @@
 // never runs the slug or convention step (FR-020). This mirrors the
 // archived_at-iff-archived conditional schema 2 already established.
 //
-// Read accepts schema 1, 2, or 3; Write always emits schema 3, so an older
+// Schema 4 is an additive superset of schema 3: work.base_commit records the
+// commit the Work's branch was created from, and link_details holds what Linkers
+// reported about each link.
+//
+// Read accepts schema 1 through 4; Write always emits schema 4, so an older
 // file is upgraded in place the first time it is rewritten.
 package work
 
@@ -31,7 +35,7 @@ import (
 )
 
 // Schema is the schema version Write always emits.
-const Schema = 3
+const Schema = 4
 
 // schemaMin is the oldest schema version Read accepts.
 const schemaMin = 1
@@ -58,6 +62,8 @@ type State struct {
 	Work   WorkSection       `json:"work"`
 	Meta   map[string]any    `json:"meta"`
 	Links  map[string]string `json:"links"`
+	// LinkDetails is keyed like Links. Absent when nothing was ever checked.
+	LinkDetails map[string]LinkDetails `json:"link_details,omitempty"`
 }
 
 // WorkSection is the core-governed "work" object. Plugins never write here.
@@ -73,8 +79,11 @@ type WorkSection struct {
 	// BranchConvention is required in "new"/"fork" mode; MUST be absent in
 	// "contribution" mode (the convention step never runs, FR-020).
 	BranchConvention string `json:"branch_convention,omitempty"`
-	CreatedAt        string `json:"created_at"`
-	LastAccessedAt   string `json:"last_accessed_at"`
+	// BaseCommit is the full object ID the branch was created from. It never
+	// changes, and Works created before schema 4 have none.
+	BaseCommit     string `json:"base_commit,omitempty"`
+	CreatedAt      string `json:"created_at"`
+	LastAccessedAt string `json:"last_accessed_at"`
 }
 
 // Read parses a work-state.json file. Unknown fields are rejected (the schema is
@@ -88,7 +97,7 @@ func Read(path string) (*State, error) {
 }
 
 // Decode parses work-state.json bytes without touching the filesystem. It
-// accepts schema 1, 2, or 3 and rejects a structurally impossible document (an
+// accepts schema 1 through 4 and rejects a structurally impossible document (an
 // unsupported schema version, or a schema-1 document that is archived or
 // carries archived_at).
 func Decode(data []byte) (*State, error) {
@@ -115,7 +124,7 @@ func Decode(data []byte) (*State, error) {
 	return &s, nil
 }
 
-// Write validates s, forces schema 3, and writes it to path atomically.
+// Write validates s, forces schema 4, and writes it to path atomically.
 func Write(path string, s *State) error {
 	return WriteContext(context.Background(), path, s)
 }
@@ -160,7 +169,7 @@ func (s *State) Archive(now time.Time) {
 	s.Work.LastAccessedAt = ts
 }
 
-// Validate enforces the schema constraints. It accepts schema 1, 2, or 3; the
+// Validate enforces the schema constraints. It accepts schema 1 through 4; the
 // schema-2 rules (archived_at present iff status == "archived") also hold for
 // a schema-1 document, which is always in-progress with no archived_at. The
 // schema-3 rule (slug and branch_convention present iff start_mode !=
@@ -224,6 +233,11 @@ func (s *State) Validate() error {
 	}
 	if s.Meta == nil || s.Links == nil {
 		return fmt.Errorf("work-state: meta and links are required objects")
+	}
+	for key, d := range s.LinkDetails {
+		if err := d.validate(); err != nil {
+			return fmt.Errorf("work-state: link_details[%q]: %w", key, err)
+		}
 	}
 	return nil
 }
