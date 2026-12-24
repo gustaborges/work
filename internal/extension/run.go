@@ -67,9 +67,13 @@ func (r *runner) interrupted(ctx context.Context, component, operation string) b
 	if ctx.Err() == nil {
 		return false
 	}
-	r.warn(r.warning(diag.WarnExtensionInterrupted, component, operation,
-		"it was interrupted; the remaining extensions were skipped").
-		WithHint("The Work was created and is ready to use."))
+	w := r.warning(diag.WarnExtensionInterrupted, component, operation,
+		"it was interrupted; the remaining extensions were skipped")
+	// An interrupted review ends without opening, so it promises nothing.
+	if r.state.Work.StartMode != work.StartModeReview {
+		w = w.WithHint("The Work was created and is ready to use.")
+	}
+	r.warn(w)
 	return true
 }
 

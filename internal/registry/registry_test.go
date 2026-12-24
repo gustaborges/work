@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -314,5 +315,23 @@ func TestEffectiveUsesActualOwnerEnablement(t *testing.T) {
 	}
 	if len(r.Conventions) != 2 {
 		t.Error("raw ownership lost")
+	}
+}
+
+func TestReviewerDeclarationsSurviveTheRegistry(t *testing.T) {
+	c := Component{Name: "r", Role: RoleReviewer, Requires: []plugin.Item{{Importer: "diffs"}},
+		Optional: []plugin.Item{{Capability: "a.b", Into: "context"}}, Provides: "a.c", Into: "x"}
+	data, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got Component
+	if err := json.Unmarshal(data, &got); err != nil || !reflect.DeepEqual(got, c) {
+		t.Fatalf("round trip of %s = %+v, %v", data, got, err)
+	}
+	// A record written before these fields existed still loads.
+	var old Component
+	if err := json.Unmarshal([]byte(`{"name":"i","role":"importer","entrypoint":"i"}`), &old); err != nil || old.Provides != "" || old.Requires != nil {
+		t.Fatalf("old record = %+v, %v", old, err)
 	}
 }

@@ -233,3 +233,22 @@ func TestSelectAlternateAction(t *testing.T) {
 		t.Errorf("filtering: state %v, filter %q, alternate %v", got.state, got.filter, alternated)
 	}
 }
+
+func TestSelectSkipsDisabledOptions(t *testing.T) {
+	spec := SelectSpec[string]{Title: "Reviewer", Options: []Option[string]{
+		{Value: "a", Primary: "A", Disabled: "cannot get a.doc"},
+		{Value: "b", Primary: "B"},
+	}}
+	m := newSelectModel(IO{}, spec)
+	if m.cursor != 1 {
+		t.Fatalf("the cursor starts on %d", m.cursor)
+	}
+	up, _ := m.handleKey(tea.KeyPressMsg{Code: tea.KeyUp})
+	after, _ := up.(selectModel[string]).handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if after.status().done {
+		t.Fatal("a disabled option was chosen")
+	}
+	if body := after.body(60, 20); !strings.Contains(body, "cannot get a.doc") {
+		t.Errorf("the reason is not shown:\n%s", body)
+	}
+}

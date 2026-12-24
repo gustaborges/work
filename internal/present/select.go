@@ -69,6 +69,11 @@ type selectModel[T any] struct {
 func newSelectModel[T any](io IO, spec SelectSpec[T]) selectModel[T] {
 	// Updates change options in place, which must not reach the caller's slice.
 	spec.Options = slices.Clone(spec.Options)
+	for i, o := range spec.Options {
+		if o.Disabled != "" {
+			spec.Options[i].Secondary = o.Disabled
+		}
+	}
 	m := selectModel[T]{
 		baseFrame: newBaseFrame(io),
 		spec:      spec,
@@ -82,6 +87,10 @@ func newSelectModel[T any](io IO, spec SelectSpec[T]) selectModel[T] {
 		}
 	}
 	m.refilter()
+	// The cursor starts on something that can be chosen.
+	if at := slices.IndexFunc(m.visible, func(i int) bool { return spec.Options[i].Disabled == "" }); at > 0 {
+		m.cursor, m.offset = clampScroll(at, m.offset, len(m.visible), m.rows())
+	}
 	return m
 }
 
@@ -322,6 +331,9 @@ func (m *selectModel[T]) switchTab(key string) {
 func (m selectModel[T]) choose() (stepModel, tea.Cmd) {
 	if m.cursor >= len(m.visible) {
 		return m, nil // empty filter result
+	}
+	if m.spec.Options[m.visible[m.cursor]].Disabled != "" {
+		return m, nil
 	}
 	m.chosen = m.visible[m.cursor]
 	opt := m.spec.Options[m.chosen]

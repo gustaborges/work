@@ -47,6 +47,9 @@ type Option[T any] struct {
 	// Column, when non-nil, lays the option out as a Work row: Primary with the
 	// column at its right and Secondary below.
 	Column *Column
+	// Disabled, when set, says why the option cannot be chosen. It is listed
+	// with that in place of Secondary. Only Select honors it.
+	Disabled string
 }
 
 type listState int

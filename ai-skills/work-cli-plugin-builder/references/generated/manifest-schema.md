@@ -19,11 +19,15 @@ Generated from validator/protocol descriptors. Do not edit.
     "display_name",
     "entrypoint",
     "inputs",
+    "into",
     "key",
     "manual",
     "name",
     "on",
+    "optional",
     "pattern",
+    "provides",
+    "requires",
     "role",
     "runtime"
   ],
@@ -36,6 +40,7 @@ Generated from validator/protocol descriptors. Do not edit.
     "importer",
     "linker",
     "repository-locator",
+    "reviewer",
     "starter"
   ],
   "Accepts": [
@@ -46,6 +51,10 @@ Generated from validator/protocol descriptors. Do not edit.
   "Events": [
     "refresh:requested",
     "start:finalized"
+  ],
+  "Item": [
+    "capability",
+    "into"
   ],
   "InputsGrammar": "^(work|meta|link):([^:]+)(:optional)?$",
   "Rules": {
@@ -65,10 +74,14 @@ Generated from validator/protocol descriptors. Do not edit.
         "describe",
         "discover",
         "inputs",
+        "into",
         "key",
         "manual",
         "on",
-        "pattern"
+        "optional",
+        "pattern",
+        "provides",
+        "requires"
       ],
       "AnyOf": []
     },
@@ -80,8 +93,11 @@ Generated from validator/protocol descriptors. Do not edit.
       ],
       "Allowed": [
         "inputs",
+        "into",
         "manual",
         "on",
+        "pattern",
+        "provides",
         "runtime"
       ],
       "Forbidden": [
@@ -91,14 +107,10 @@ Generated from validator/protocol descriptors. Do not edit.
         "discover",
         "display_name",
         "key",
-        "pattern"
+        "optional",
+        "requires"
       ],
-      "AnyOf": [
-        [
-          "manual",
-          "on"
-        ]
-      ]
+      "AnyOf": []
     },
     "linker": {
       "Required": [
@@ -118,8 +130,12 @@ Generated from validator/protocol descriptors. Do not edit.
         "description",
         "display_name",
         "inputs",
+        "into",
         "on",
-        "pattern"
+        "optional",
+        "pattern",
+        "provides",
+        "requires"
       ],
       "AnyOf": [
         [
@@ -145,10 +161,41 @@ Generated from validator/protocol descriptors. Do not edit.
         "describe",
         "discover",
         "inputs",
+        "into",
         "key",
         "manual",
         "on",
-        "pattern"
+        "optional",
+        "pattern",
+        "provides",
+        "requires"
+      ],
+      "AnyOf": []
+    },
+    "reviewer": {
+      "Required": [
+        "display_name",
+        "entrypoint",
+        "name",
+        "role"
+      ],
+      "Allowed": [
+        "description",
+        "optional",
+        "requires",
+        "runtime"
+      ],
+      "Forbidden": [
+        "accepts",
+        "describe",
+        "discover",
+        "inputs",
+        "into",
+        "key",
+        "manual",
+        "on",
+        "pattern",
+        "provides"
       ],
       "AnyOf": []
     },
@@ -169,9 +216,13 @@ Generated from validator/protocol descriptors. Do not edit.
         "discover",
         "display_name",
         "inputs",
+        "into",
         "key",
         "manual",
-        "on"
+        "on",
+        "optional",
+        "provides",
+        "requires"
       ],
       "AnyOf": []
     }

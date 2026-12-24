@@ -200,7 +200,7 @@ func TestImportOneReplacesWhatAnAutomaticRunRecorded(t *testing.T) {
 	p.Component = c
 	p.Reload = func() (*registry.Registry, error) { return installfx.Reg(nil, c), nil }
 	automatic := p
-	automatic.Automatic = true
+	automatic.Select = selectAutomatic
 	importOK(t, automatic, map[string]string{"a": "1"}, 1, 0)
 	importOK(t, p, map[string]string{"a": "2"}, 0, 1)
 }
@@ -348,4 +348,20 @@ func TestImportOneFailureRestoresReplacedFiles(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestImportOnePlacesOutput(t *testing.T) {
+	p := importParams(t)
+	c := p.Component
+	c.Into = "context/declared"
+	p.Component = c
+	p.Reload = func() (*registry.Registry, error) { return installfx.Reg(nil, c), nil }
+
+	p.Select = func(*registry.Registry, Subject, string) (registry.Component, bool, error) { return c, true, nil }
+	importOK(t, p, map[string]string{"a": "1"}, 3, 0)
+	wantContent(t, p, "context/declared/a", "1")
+
+	p.Into = "asked"
+	importOK(t, p, map[string]string{"a": "1"}, 2, 0)
+	wantContent(t, p, "asked/a", "1")
 }

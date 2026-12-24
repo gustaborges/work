@@ -9,11 +9,17 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gustaborges/work/internal/bootstrap"
 	"github.com/gustaborges/work/internal/config"
+	"github.com/gustaborges/work/internal/workhome"
+	"github.com/gustaborges/work/tests/fixtures/installfx"
+	fixtures "github.com/gustaborges/work/tests/fixtures/plugins"
 )
 
 const reviewLink = "https://forge.test/owner/repo/pull/1"
@@ -28,7 +34,7 @@ type reviewBench struct {
 	remote, clone, ws, pullHead string
 }
 
-func newReviewBench(t *testing.T) *reviewBench {
+func newReviewBench(t *testing.T, components ...string) *reviewBench {
 	t.Helper()
 	needSeed(t)
 	b := &reviewBench{t: t, bin: buildWorkBin(t)}
@@ -63,9 +69,72 @@ func newReviewBench(t *testing.T) *reviewBench {
 		t.Fatal(err)
 	}
 	b.env = envWith(b.env, "WORK_FIXTURE_REMOTE", b.remote)
-	installPluginFixture(t, b.bin, b.env, "review-suite")
+	installfx.InstallAs(t, workhome.At(b.workHome), "suite", reviewPackage(t, components), true)
 	return b
 }
+
+// reviewPackage is the fixture package with components added to its manifest.
+// They are all the Starter's binary under another name.
+func reviewPackage(t *testing.T, components []string) string {
+	t.Helper()
+	dir := fixtures.Prepare(t, "review-suite")
+	manifest := filepath.Join(dir, "plugin.json")
+	data, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	exe := ""
+	if runtime.GOOS == "windows" {
+		exe = ".exe"
+	}
+	starter, err := os.ReadFile(filepath.Join(dir, "starter"+exe))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := m["components"].([]any)
+	for _, raw := range components {
+		var c map[string]any
+		if err := json.Unmarshal([]byte(raw), &c); err != nil {
+			t.Fatalf("%s: %v", raw, err)
+		}
+		c["entrypoint"] = c["name"]
+		all = append(all, c)
+		if err := os.WriteFile(filepath.Join(dir, c["name"].(string)+exe), starter, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m["components"] = all
+	if data, err = json.Marshal(m); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifest, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// The components a reviewer scenario installs: a reviewer that needs diffs of
+// its own plugin and the comments, and would like the description, which first
+// needs a ticket found.
+const (
+	fixtureReviewer = `{"name":"reviewer","role":"reviewer","display_name":"Fixture Reviewer",
+		"requires":["diffs-importer",{"capability":"scm.pull_request.comments","into":"context/comments"}],
+		"optional":[{"capability":"scm.pull_request.description"}]}`
+	diffsImporter    = `{"name":"diffs-importer","role":"importer","inputs":["work:worktree_path","work:base_commit"]}`
+	commentsImporter = `{"name":"comments-importer","role":"importer","provides":"scm.pull_request.comments",
+		"pattern":"^https://forge\\.test/","inputs":["link:scm.pull_request"]}`
+	descriptionImporter = `{"name":"description-importer","role":"importer","provides":"scm.pull_request.description",
+		"into":"context/description","inputs":["link:scm.pull_request","link:test.ticket"]}`
+	ticketLinker = `{"name":"ticket-linker","role":"linker","key":"test.ticket",
+		"discover":{"automatic":true,"inputs":["link:scm.pull_request"]}}`
+	notesImporter = `{"name":"notes-importer","role":"importer","manual":{"display_name":"Notes"},"into":"context/notes"}`
+)
+
+var reviewTools = []string{fixtureReviewer, diffsImporter, commentsImporter, descriptionImporter, ticketLinker, notesImporter}
 
 // commit adds a file to whatever the remote has checked out.
 func (b *reviewBench) commit(name, content string) {
@@ -287,5 +356,148 @@ func TestReviewsStayOutOfTheWorkCommands(t *testing.T) {
 	}
 	if _, errOut, code := b.run("", b.env, "archive"); code != 2 {
 		t.Errorf("work archive exited %d: %s", code, errOut)
+	}
+}
+
+// files lists the area's files outside the worktree.
+func (b *reviewBench) files() []string {
+	b.t.Helper()
+	var out []string
+	err := filepath.WalkDir(b.area(), func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && d.Name() == "worktree" {
+			return filepath.SkipDir
+		}
+		if !d.IsDir() && d.Name() != "work-state.json" {
+			rel, err := filepath.Rel(b.area(), path)
+			if err != nil {
+				return err
+			}
+			out = append(out, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	return out
+}
+
+func TestReviewOpensTheReviewerWithItsContext(t *testing.T) {
+	b := newReviewBench(t, reviewTools...)
+	cd := filepath.Join(t.TempDir(), "cd")
+
+	out, errOut, code := b.run("", envWith(b.env, "WORK_CD_FILE", cd), "review", reviewLink, "--", "--model", "a b", "--yes")
+	if code != 0 {
+		t.Fatalf("exited %d\n%s%s", code, out, errOut)
+	}
+	opened := `reviewer: opened in ` + b.area() + ` with ["--model" "a b" "--yes"]`
+	if work, reviewer := strings.Index(out, "work: path "), strings.Index(out, opened); work < 0 || reviewer < work {
+		t.Errorf("unexpected output:\n%s", out)
+	}
+	want := []string{"context/comments/comments.txt", "context/description/description.txt", "diffs.txt"}
+	if got := b.files(); !slices.Equal(got, want) {
+		t.Errorf("files = %v, want %v\n%s", got, want, errOut)
+	}
+	if links := b.status()["links"].(map[string]any); links["test.ticket"] != "TICKET-1" {
+		t.Errorf("links = %v", links)
+	}
+	if target, _ := os.ReadFile(cd); string(target) != b.area() {
+		t.Errorf("shell target = %q", target)
+	}
+}
+
+func TestReviewMissingContext(t *testing.T) {
+	b := newReviewBench(t, reviewTools...)
+	cd := filepath.Join(t.TempDir(), "cd")
+	env := envWith(envWith(b.env, "WORK_CD_FILE", cd), "WORK_FIXTURE_FAIL", "comments")
+
+	out, errOut, code := b.run("", env, "review", reviewLink)
+	if code != 75 || !strings.Contains(errOut, "scm.pull_request.comments") || strings.Contains(out, "reviewer: opened") {
+		t.Fatalf("exited %d\n%s%s", code, out, errOut)
+	}
+	if _, err := os.Stat(filepath.Join(b.area(), "worktree")); err != nil {
+		t.Errorf("the area was not kept: %v", err)
+	}
+	if target, _ := os.ReadFile(cd); string(target) != b.area() {
+		t.Errorf("shell target = %q", target)
+	}
+
+	out, errOut, code = b.run("", envWith(b.env, "WORK_FIXTURE_FAIL", "description"), "review", reviewLink, "--yes")
+	if code != 0 || !strings.Contains(errOut, "scm.pull_request.description") || !strings.Contains(out, "reviewer: opened") {
+		t.Fatalf("optional: exited %d\n%s%s", code, out, errOut)
+	}
+}
+
+func TestReviewerFailure(t *testing.T) {
+	b := newReviewBench(t, reviewTools...)
+	cd := filepath.Join(t.TempDir(), "cd")
+	_, errOut, code := b.run("", envWith(envWith(b.env, "WORK_CD_FILE", cd), "WORK_FIXTURE_REVIEWER", "fail"), "review", reviewLink)
+	if code != 77 || !strings.Contains(errOut, "reviewer-failed") {
+		t.Fatalf("exited %d: %s", code, errOut)
+	}
+	if target, _ := os.ReadFile(cd); string(target) != b.area() {
+		t.Errorf("shell target = %q", target)
+	}
+}
+
+func TestReviewerAmbiguousWithoutATerminal(t *testing.T) {
+	b := newReviewBench(t, append(slices.Clone(reviewTools),
+		`{"name":"reviewer-b","role":"reviewer","display_name":"Other Reviewer"}`)...)
+	_, errOut, code := b.run("", b.env, "review", reviewLink)
+	if code != 74 || !strings.Contains(errOut, "reviewer-b") {
+		t.Fatalf("exited %d: %s", code, errOut)
+	}
+	b.noArea()
+}
+
+// While a reviewer is open the area is taken, and nothing else is.
+func TestWorkWhileAReviewerIsOpen(t *testing.T) {
+	b := newReviewBench(t, reviewTools...)
+	release := filepath.Join(t.TempDir(), "release")
+	env := envWith(envWith(b.env, "WORK_FIXTURE_REVIEWER", "wait"), "WORK_FIXTURE_RELEASE", release)
+
+	open := exec.Command(b.bin, "review", reviewLink)
+	open.Env, open.Dir = env, b.home
+	var out bytes.Buffer
+	open.Stdout, open.Stderr = &out, &out
+	if err := open.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- open.Wait() }()
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if _, err := os.Stat(release + ".ready"); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the reviewer never opened:\n%s", out.String())
+		}
+	}
+	finish := func() {
+		if err := os.WriteFile(release, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Errorf("the review failed: %v\n%s", err, out.String())
+		}
+	}
+	defer finish()
+
+	if _, errOut, code := b.run("", b.env, "review", reviewLink, "--yes"); code != 76 {
+		t.Errorf("a second review exited %d: %s", code, errOut)
+	}
+	for _, args := range [][]string{{"import", "notes-importer"}, {"status"}, {"refresh"}} {
+		if _, errOut, code := b.run(b.area(), b.env, args...); code != 0 {
+			t.Errorf("%v exited %d: %s", args, code, errOut)
+		}
+	}
+	if !slices.Contains(b.files(), "context/notes/notes.txt") {
+		t.Errorf("files = %v", b.files())
+	}
+	if _, errOut, code := b.run("", b.env, "plugin", "disable", "review-suite@suite"); code != 0 {
+		t.Errorf("plugin disable exited %d: %s", code, errOut)
 	}
 }

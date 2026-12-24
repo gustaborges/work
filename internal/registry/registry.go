@@ -36,7 +36,8 @@ const DigestPackageV1 = "work-package-v1"
 
 // Component is one registered component. Identity is (Provider, Name). The
 // activation fields (On, Manual, Inputs, Key, Discover, Describe) are recorded
-// for Importers and Linkers. A Linker's description inputs stay in Describe,
+// for Importers and Linkers, Provides and Into for Importers, and Requires and
+// Optional for Reviewers. A Linker's description inputs stay in Describe,
 // apart from the discovery inputs in Inputs.
 type Component struct {
 	Revision     string            `json:"-"` // transient package baseline captured by adminstate.Read
@@ -57,6 +58,10 @@ type Component struct {
 	Key      string                `json:"key,omitempty"`
 	Discover *plugin.Discover      `json:"discover,omitempty"`
 	Describe *plugin.Describe      `json:"describe,omitempty"`
+	Provides string                `json:"provides,omitempty"`
+	Into     string                `json:"into,omitempty"`
+	Requires []plugin.Item         `json:"requires,omitempty"`
+	Optional []plugin.Item         `json:"optional,omitempty"`
 }
 
 // Ref is the component's fully qualified contribution identity.
@@ -142,6 +147,7 @@ const (
 	RoleStarter           = "starter"
 	RoleRepositoryLocator = "repository-locator"
 	RoleBacklogProvider   = "backlog-provider"
+	RoleReviewer          = "reviewer"
 	LayerFallback         = "fallback"
 )
 

@@ -1,6 +1,7 @@
 package extension
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -20,15 +21,21 @@ import (
 	"github.com/gustaborges/work/internal/workhome"
 )
 
-// ImportParams captures one provider and canonical destination. Automatic
-// callers retain their event policy; manual callers reload retained state.
+// ImportParams captures one provider and canonical destination.
 type ImportParams struct {
 	Home      workhome.Home
 	Expected  workcontext.Context
 	Component registry.Component
 	Reload    func() (*registry.Registry, error)
-	Automatic bool
-	Starter   registry.Component
+	// Select re-reads the chosen component from reg, under the caller's policy
+	// for why it may run; nil means SelectManual. ImportOne calls it before the
+	// Importer runs and again under the Work lock.
+	Select Select
+	// Starter resolves the inputs and subscriptions that depend on it. Only
+	// automatic imports have one.
+	Starter registry.Component
+	// Into overrides the folder the component declares for its files.
+	Into string
 	// Started, when set, runs once validation has passed and just before the
 	// Importer is invoked, so callers announce only work that actually begins.
 	Started      func()
@@ -37,6 +44,26 @@ type ImportParams struct {
 	apply        func(context.Context, staging.Plan) (*staging.Applied, error)
 	beforeCommit func()
 	afterCommit  func()
+}
+
+// Select finds the Importer qualified in reg if it may still run for s. It
+// reports false when it may not.
+type Select func(reg *registry.Registry, s Subject, qualified string) (registry.Component, bool, error)
+
+// SelectManual chooses an Importer the user asked for by name.
+func SelectManual(reg *registry.Registry, _ Subject, qualified string) (registry.Component, bool, error) {
+	c, err := ResolveManual(reg, plugin.RoleImporter, qualified)
+	return c, err == nil, err
+}
+
+// selectAutomatic chooses an Importer that still subscribes to start:finalized.
+func selectAutomatic(reg *registry.Registry, s Subject, qualified string) (registry.Component, bool, error) {
+	for _, d := range Eligible(reg, plugin.RoleImporter, StartFinalized, s) {
+		if d.Component.QualifiedName() == qualified {
+			return d.Component, true, nil
+		}
+	}
+	return registry.Component{}, false, nil
 }
 
 // ImportResult reports only committed entries and whether invocation began.
@@ -92,22 +119,16 @@ func ImportOne(ctx context.Context, p ImportParams) (result ImportResult, err er
 		if err != nil {
 			return current, registry.Component{}, err
 		}
-		var c registry.Component
-		if p.Automatic {
-			for _, d := range Eligible(reg, plugin.RoleImporter, StartFinalized, Subject{State: current.State, WorktreePath: current.WorktreePath, Starter: p.Starter}) {
-				if d.Component.QualifiedName() == p.Component.QualifiedName() {
-					c = d.Component
-					break
-				}
-			}
-			if c.Name == "" {
-				return current, c, failure(diag.ManualComponentUnavailable, nil)
-			}
-		} else {
-			c, err = ResolveManual(reg, plugin.RoleImporter, p.Component.QualifiedName())
-			if err != nil {
-				return current, c, err
-			}
+		choose := p.Select
+		if choose == nil {
+			choose = SelectManual
+		}
+		c, ok, err := choose(reg, Subject{State: current.State, WorktreePath: current.WorktreePath, Starter: p.Starter}, p.Component.QualifiedName())
+		if err != nil {
+			return current, c, err
+		}
+		if !ok {
+			return current, c, failure(diag.ManualComponentUnavailable, nil)
 		}
 		if !reflect.DeepEqual(c, p.Component) {
 			return current, c, failure(diag.ManualComponentUnavailable, fmt.Errorf("provider changed"))
@@ -204,6 +225,9 @@ func ImportOne(ctx context.Context, p ImportParams) (result ImportResult, err er
 		return result, failure(diag.ManualComponentUnavailable, fmt.Errorf("provider package is not installed"))
 	}
 	owner := work.ImportRecord{Importer: c.QualifiedName(), RegistrationID: pkg.Provenance.RegistrationID}
+	if err := stage.Place(cmp.Or(p.Into, c.Into)); err != nil {
+		return result, failure(diag.ExtensionPersistFailed, err)
+	}
 	plan, err := staging.Build(stage.Dir, current.WorkDir, ownedFiles(current.State, owner))
 	classify := func(err error) error {
 		cat := diag.ExtensionPersistFailed

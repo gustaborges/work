@@ -6,6 +6,7 @@ package integration
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -117,5 +118,46 @@ func TestReviewRemove(t *testing.T) {
 	}
 	if _, errOut, code := b.run("", b.env, "review", reviewLink); code != 0 {
 		t.Errorf("reviewing again exited %d: %s", code, errOut)
+	}
+}
+
+func TestReviewChoosingAReviewer(t *testing.T) {
+	b := newReviewBench(t, append(slices.Clone(reviewTools),
+		`{"name":"reviewer-a","role":"reviewer","display_name":"Blocked Reviewer","requires":[{"capability":"test.missing"}]}`)...)
+	env := envWith(b.env, "WORK_FIXTURE_REVIEWER", "read")
+
+	c := newConsole(t, b.bin, env, "review", reviewLink)
+	for _, want := range []string{"Blocked Reviewer", "nothing provides test.missing", "Fixture Reviewer"} {
+		c.expect(want)
+	}
+	c.send("\x1b")
+	if code := c.wait(); code != 20 {
+		t.Fatalf("cancelling exited %d\n%s", code, c.screen())
+	}
+	b.noArea()
+
+	c = newConsole(t, b.bin, env, "review", reviewLink)
+	c.expect("Fixture Reviewer")
+	c.send("\r")
+	c.expect("reviewer: opened in")
+	c.send("hello\r")
+	c.expect(`reviewer: read "hello"`)
+	if code := c.wait(); code != 0 {
+		t.Fatalf("exited %d\n%s", code, c.screen())
+	}
+}
+
+func TestReviewerOwnsCtrlC(t *testing.T) {
+	b := newReviewBench(t, reviewTools...)
+	env, target := b.shellTarget()
+	c := newConsole(t, b.bin, envWith(env, "WORK_FIXTURE_REVIEWER", "interrupt"), "review", reviewLink)
+	c.expect("reviewer: waiting")
+	c.send("\x03")
+	c.expect("reviewer: caught the interrupt")
+	if code := c.wait(); code != 0 {
+		t.Fatalf("exited %d\n%s", code, c.screen())
+	}
+	if target() != b.area() {
+		t.Errorf("shell target = %q", target())
 	}
 }

@@ -1,6 +1,6 @@
 ---
 name: work-cli-plugin-builder
-description: Create, edit, review and validate Work marketplaces, plugin manifests, all five component roles and branch conventions; prepare Git publication and consumer installation.
+description: Create, edit, review and validate Work marketplaces, plugin manifests, all six component roles and branch conventions; prepare Git publication and consumer installation.
 ---
 
 # Build a Work marketplace
@@ -8,7 +8,7 @@ description: Create, edit, review and validate Work marketplaces, plugin manifes
 Read the existing marketplace.json and plugin.json files before editing. Clarify the author's intended behavior and select a component role before producing JSON. Keep each plugin a cohesive, self-contained maintenance unit. Guidance matches the Work binary that delivered this copy; refresh explicitly after binary upgrades.
 
 1. Inspect the catalog and choose portable, unique marketplace/plugin/contribution names. Read [marketplace catalogs](references/marketplace-catalog.md).
-2. Choose Starter, Repository Locator, Importer, Linker or Backlog Provider using [component roles](references/component-roles.md). Do not add a new runtime role for agent skills.
+2. Choose Starter, Repository Locator, Importer, Linker, Backlog Provider or Reviewer using [component roles](references/component-roles.md). Reviewers and the Importers that feed them agree only through [capabilities](references/capabilities.md). Do not add a new runtime role for agent skills.
 3. Copy the [complete marketplace scaffold](templates/marketplace/marketplace.json), preserving plugin package containment. Adapt the [manifest](templates/marketplace/plugins/example/plugin.json) and declared-runtime entrypoints together. Read [plugin manifests](references/plugin-manifest.md).
 4. Implement role-specific stdin/stdout behavior. Never invent manifest fields or run a component just to validate catalog discovery or installation.
 5. After each source edit, recapture in fresh isolated homes and validate **every** catalog entry, separately. Follow [validation and publication](references/validate-and-publish.md). Registration alone is insufficient; later entries can fail selected installation.

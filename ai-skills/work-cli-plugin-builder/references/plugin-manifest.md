@@ -4,6 +4,16 @@ Read [generated manifest rules](generated/manifest-schema.md) and the [complete 
 
 Manifest JSON decoding differs from catalog strictness: duplicate object keys overwrite, and null component/convention collections decode empty. Unknown keys and fields forbidden for a role fail. There is no invocation, capabilities, hooks, priority or score field. Do not invent schema fields.
 
+A Reviewer is shown by `display_name`; its items and the `provides`, `pattern` and `into` of Importers are described in [component roles](component-roles.md#reviewer-and-providers):
+
+```json
+{"name": "review", "role": "reviewer", "display_name": "Example reviewer", "entrypoint": "bin/review.py", "runtime": "python3",
+ "requires": [{"capability": "scm.pull_request.description", "into": "context/description"}],
+ "optional": [{"capability": "scm.pull_request.comments"}]}
+```
+
+`into` is a clean relative folder: no `..`, not under `worktree` and not the snapshot. The same item appears once across both lists.
+
 A Linker's discovery and description are declared separately; see [component roles](component-roles.md#linker-protocol):
 
 ```json

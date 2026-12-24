@@ -27,6 +27,8 @@ import (
 type reviewFlags struct {
 	// yes confirms rebuilding an existing review.
 	yes bool
+	// reviewerArgs are passed to the reviewer unchanged.
+	reviewerArgs []string
 }
 
 // newReviewCmd registers `work review <link> [-- ARGS...]`.
@@ -50,6 +52,7 @@ func newReviewCmd() *cobra.Command {
 			}
 			var f reviewFlags
 			f.yes, _ = cmd.Flags().GetBool("yes")
+			f.reviewerArgs = args[1:]
 			return runReview(cmd, args[0], f)
 		},
 	}
@@ -158,6 +161,14 @@ func runReview(cmd *cobra.Command, link string, f reviewFlags) error {
 		}
 	}
 
+	reviewer, err := chooseReviewer(ctx, pio, interactive, reg, prospectiveSubject(starterComp, mode, published))
+	if err != nil {
+		return err
+	}
+	if reviewer != nil {
+		used = append(used, *reviewer)
+	}
+
 	located, err := reporesolve.Locate(ctx, deps, starter.Reference{
 		Path: mode.Repository.Path, GitFetchURLs: mode.Repository.GitFetchURLs,
 		Name: mode.Repository.Name, Query: mode.Repository.Query,
@@ -216,7 +227,19 @@ func runReview(cmd *cobra.Command, link string, f reviewFlags) error {
 	releaseRefs()
 
 	fmt.Fprintf(out, "work: review %s\nwork: path %s\n", area.State.Work.ID, area.Dir)
-	return moveShell(errOut, area.Dir)
+	if reviewer == nil {
+		fmt.Fprintln(errOut, "note: no reviewer is installed")
+		return moveShell(errOut, area.Dir)
+	}
+	err = runReviewer(ctx, cmd, reviewSession{
+		home: home, registry: latest.Registry, reviewer: *reviewer, starter: starterComp,
+		area: area, args: f.reviewerArgs, interactive: interactive,
+	})
+	// The terminal ends in the area whether or not the reviewer did well.
+	if moveErr := moveShell(errOut, area.Dir); err == nil {
+		err = moveErr
+	}
+	return err
 }
 
 // confirmRebuild asks before an existing area is emptied.
