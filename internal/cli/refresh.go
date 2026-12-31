@@ -20,7 +20,6 @@ import (
 	"github.com/gustaborges/work/internal/linkrefresh"
 	"github.com/gustaborges/work/internal/lockfile"
 	"github.com/gustaborges/work/internal/present"
-	"github.com/gustaborges/work/internal/projection"
 	"github.com/gustaborges/work/internal/reconcile"
 	"github.com/gustaborges/work/internal/reltime"
 	"github.com/gustaborges/work/internal/work"
@@ -89,7 +88,7 @@ func runRefresh(cmd *cobra.Command, args []string) error {
 	report, err := linkrefresh.Run(ctx, plan, linkrefresh.Options{
 		Home:     home,
 		LockWait: lockfile.DefaultTimeout,
-		Record:   func(c workcontext.Context, p projection.Provenance) error { return recordContextLink(home, c, p) },
+		Record:   contextLinkRecorder(home, cfg.Workspace),
 		Running: func(component string) {
 			progress.line(fmt.Sprintf("work: running %s (%s)", component, linkrefresh.Operation))
 		},

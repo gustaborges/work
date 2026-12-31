@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"os"
+	"path/filepath"
 
 	"github.com/gustaborges/work/internal/adminstate"
 	"github.com/gustaborges/work/internal/config"
@@ -102,18 +103,38 @@ func reloadContextProvider(home workhome.Home, selected registry.Component) (reg
 	return registry.Component{}, diag.New(diag.ManualComponentUnavailable, "the selected manual component is no longer available")
 }
 
-// recordContextLink updates only this Work's derived row/current source. A
-// failed optional index never causes a committed snapshot to be reported lost.
-func recordContextLink(home workhome.Home, c workcontext.Context, entry projection.Provenance) error {
-	db, err := projection.Open(home.DBFile())
-	if err != nil {
-		return err
+// contextLinkRecorder updates only this Work's derived row/current source.
+// A failed optional index never causes a committed snapshot to be reported lost.
+func contextLinkRecorder(home workhome.Home, workspace string) func(workcontext.Context, projection.Provenance) error {
+	return func(c workcontext.Context, entry projection.Provenance) error {
+		db, err := projection.Open(home.DBFile())
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		if err := db.Migrate(); err != nil {
+			return err
+		}
+		row := reconcile.SnapshotRow(c.State, indexedWorkDir(workspace, c))
+		return db.UpsertWithProvenance(row, []projection.Provenance{entry})
 	}
-	defer db.Close()
-	if err := db.Migrate(); err != nil {
-		return err
+}
+
+// Work mutations use the real path. The index must agree with a scan of the
+// configured workspace, but the current Work can belong to an older workspace.
+func indexedWorkDir(workspace string, c workcontext.Context) string {
+	if workspace == "" {
+		return c.WorkDir
 	}
-	return db.UpsertWithProvenance(reconcile.SnapshotRow(c.State, c.WorkDir), []projection.Provenance{entry})
+	dir := filepath.Join(workspace, c.State.Work.Status, filepath.Base(c.WorkDir))
+	candidate, err := os.Lstat(dir)
+	if err != nil || !candidate.IsDir() {
+		return c.WorkDir
+	}
+	if actual, err := os.Stat(c.WorkDir); err == nil && os.SameFile(actual, candidate) {
+		return dir
+	}
+	return c.WorkDir
 }
 
 // noManualCandidates reports that nothing installed offers the manual role,
