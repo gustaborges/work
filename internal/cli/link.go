@@ -11,9 +11,7 @@ import (
 	"github.com/gustaborges/work/internal/plugin"
 	"github.com/gustaborges/work/internal/pluginadmin"
 	"github.com/gustaborges/work/internal/present"
-	"github.com/gustaborges/work/internal/projection"
 	"github.com/gustaborges/work/internal/registry"
-	"github.com/gustaborges/work/internal/workcontext"
 	"github.com/spf13/cobra"
 )
 
@@ -44,7 +42,7 @@ func newLinkCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			home, _, reg, err := loadContextGlobals()
+			home, cfg, reg, err := loadContextGlobals()
 			if err != nil {
 				return err
 			}
@@ -93,7 +91,7 @@ func newLinkCmd() *cobra.Command {
 					Reload: func() (*registry.Registry, error) {
 						return reloadSelectedProvider(cmd.Context(), home, selected)
 					},
-					Record: func(c workcontext.Context, p projection.Provenance) error { return recordContextLink(home, c, p) },
+					Record: contextLinkRecorder(home, cfg.Workspace),
 				})
 				return err
 			})

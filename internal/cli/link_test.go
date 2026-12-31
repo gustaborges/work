@@ -9,10 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gustaborges/work/internal/config"
 	"github.com/gustaborges/work/internal/diag"
 	"github.com/gustaborges/work/internal/plugin"
 	"github.com/gustaborges/work/internal/pluginadmin"
 	"github.com/gustaborges/work/internal/projection"
+	"github.com/gustaborges/work/internal/reconcile"
 	"github.com/gustaborges/work/internal/registry"
 	"github.com/gustaborges/work/internal/work"
 	"github.com/gustaborges/work/internal/workhome"
@@ -72,6 +74,71 @@ func TestLinkDirectExactReceiptAndProvenance(t *testing.T) {
 		t.Fatal(row, err)
 	}
 }
+
+func TestLinkKeepsConfiguredWorkspacePaths(t *testing.T) {
+	for _, test := range []struct {
+		name                string
+		existing, elsewhere bool
+	}{
+		{name: "new row"},
+		{name: "reconciled row", existing: true},
+		{name: "different workspace", elsewhere: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			home, snapshot, state := linkContext(t)
+			dir := filepath.Dir(snapshot)
+			root := filepath.Dir(filepath.Dir(dir))
+			configured := filepath.Join(t.TempDir(), "workspace")
+			if test.elsewhere {
+				// The same basename is not evidence that this Work lives there.
+				root = t.TempDir()
+				if err := os.MkdirAll(filepath.Join(root, "in-progress", filepath.Base(dir)), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink(root, configured); err != nil {
+				t.Skipf("directory symlink unavailable: %v", err)
+			}
+			cfg := config.Default()
+			cfg.Workspace = configured
+			if err := config.Save(home.ConfigFile(), cfg); err != nil {
+				t.Fatal(err)
+			}
+			if test.existing {
+				if report, err := reconcile.Rebuild(configured, home.DBFile()); err != nil || report.Indexed != 1 {
+					t.Fatalf("rebuild: %+v, %v", report, err)
+				}
+			}
+			cmd := newRootCmd()
+			cmd.SetOut(&bytes.Buffer{})
+			cmd.SetArgs([]string{"link", "manual@m/linker", "replacement"})
+			if err := cmd.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			db, err := projection.Open(home.DBFile())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			want := filepath.Join(configured, "in-progress", filepath.Base(dir))
+			if test.elsewhere {
+				want, err = filepath.EvalSymlinks(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, found, err := db.Get(state.Work.ID)
+			if err != nil || !found || got != reconcile.SnapshotRow(state, want) {
+				t.Fatalf("indexed row: %+v, found=%v, err=%v, want directory %q", got, found, err, want)
+			}
+			entries, err := db.Provenance(state.Work.ID)
+			if err != nil || len(entries) != 1 || entries[0].SourceOperation != "link" {
+				t.Fatal(entries, err)
+			}
+		})
+	}
+}
+
 func TestLinkAutomationUsageNeverMutates(t *testing.T) {
 	_, path, _ := linkContext(t)
 	before, _ := os.ReadFile(path)

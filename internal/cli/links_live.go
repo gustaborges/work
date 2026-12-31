@@ -17,7 +17,6 @@ import (
 	"github.com/gustaborges/work/internal/linkrefresh"
 	"github.com/gustaborges/work/internal/pluginadmin"
 	"github.com/gustaborges/work/internal/present"
-	"github.com/gustaborges/work/internal/projection"
 	"github.com/gustaborges/work/internal/work"
 	"github.com/gustaborges/work/internal/workcontext"
 	"github.com/gustaborges/work/internal/workhome"
@@ -138,7 +137,7 @@ func startListLinks(ctx context.Context, errOut io.Writer, home workhome.Home, c
 	l.done = make(chan struct{})
 	ctx, l.cancel = context.WithCancel(ctx)
 	// The goroutine compares against its own copy; l.columns stays as opened.
-	go l.run(ctx, home, plan, keys, state, maps.Clone(l.columns))
+	go l.run(ctx, home, cfg.Workspace, plan, keys, state, maps.Clone(l.columns))
 	return l
 }
 
@@ -167,7 +166,7 @@ func duePlan(ctx context.Context, home workhome.Home, cfg *config.Config, rows [
 }
 
 // run refreshes plan, sending a row's column each time it changes.
-func (l *listLinks) run(ctx context.Context, home workhome.Home, plan linkrefresh.Plan, keys []string, state map[string]linkRow, current map[string]present.Column) {
+func (l *listLinks) run(ctx context.Context, home workhome.Home, workspace string, plan linkrefresh.Plan, keys []string, state map[string]linkRow, current map[string]present.Column) {
 	defer close(l.done)
 	defer close(l.updates)
 	debug := os.Getenv("WORK_DEBUG") != ""
@@ -185,7 +184,7 @@ func (l *listLinks) run(ctx context.Context, home workhome.Home, plan linkrefres
 	_, err := linkrefresh.Run(ctx, plan, linkrefresh.Options{
 		Home:     home,
 		LockWait: listLockWait,
-		Record:   func(c workcontext.Context, p projection.Provenance) error { return recordContextLink(home, c, p) },
+		Record:   contextLinkRecorder(home, workspace),
 		Warn: func(w diag.Warning) {
 			if debug {
 				renderWarning(&l.notes, nil, false, w)
